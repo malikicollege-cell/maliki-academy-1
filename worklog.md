@@ -120,3 +120,24 @@ Work Log:
 
 Stage Summary:
 - Admin login password is now 00000 (replaces previous default admin123). Works end-to-end in browser and API.
+
+---
+Task ID: FIX-FOCUS
+Agent: main (Z.ai Code)
+Task: Fix registration input losing focus after every character typed.
+
+Root Cause:
+- RegisterForm was defined INSIDE AuthView's component body. On every keystroke, AuthView re-renders (state change), creating a NEW RegisterForm function reference. React sees a different component type → unmounts old subtree → remounts new one → the <input> DOM node is recreated → focus is lost. The user had to click the input again before each character.
+
+Fix (src/components/platform/auth-view.tsx):
+- Extracted RegisterForm to a TOP-LEVEL component (outside AuthView) with stable identity. AuthView now passes props (fullName/setFullName/email/setEmail/consent/setConsent/isPending/onSubmit) down to it.
+- Also made hint element IDs unique per mode (fn-hint-register / fn-hint-login) to avoid duplicate-id issues when both tab panels render.
+
+Verification (agent-browser, character-by-character typing):
+- Clicked name input, typed "م","ح","م","د" one char at a time. After EVERY char: activeElement was the input ("FOCUSED"), value accumulated correctly ("محمد"). ✅
+- Filled full name + email via fill() → hint shows "تم إدخال 5 أجزاء اسمية ✓". ✅
+- Clicked consent → clicked submit → navigated to ?v=dashboard ("أهلًا بك في لوحتك"). ✅
+- Lint clean.
+
+Stage Summary:
+- Input focus is now stable during typing. Registration UX works smoothly for real users.

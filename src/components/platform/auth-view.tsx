@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useQueryClient, useMutation } from "@tanstack/react-query";
 import { api, useNav } from "./nav";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -36,10 +36,12 @@ function checkEmail(email: string): { ok: boolean; message?: string } {
   return { ok: true };
 }
 
+type Mode = "register" | "login";
+
 export function AuthView() {
   const { go } = useNav();
   const qc = useQueryClient();
-  const [mode, setMode] = useState<"register" | "login">("register");
+  const [mode, setMode] = useState<Mode>("register");
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -78,159 +80,204 @@ export function AuthView() {
 
       <Card className="border-border shadow-sm">
         <CardHeader>
-          <Tabs value={mode} onValueChange={(v) => setMode(v as "register" | "login")}>
+          <Tabs value={mode} onValueChange={(v) => setMode(v as Mode)}>
             <TabsList className="grid grid-cols-2 w-full">
               <TabsTrigger value="register">تسجيل جديد</TabsTrigger>
               <TabsTrigger value="login">دخول لحسابي</TabsTrigger>
             </TabsList>
             <TabsContent value="register" className="mt-0">
-              <RegisterForm />
+              <RegisterForm
+                isLogin={false}
+                fullName={fullName}
+                setFullName={setFullName}
+                email={email}
+                setEmail={setEmail}
+                consent={consent}
+                setConsent={setConsent}
+                isPending={submit.isPending}
+                onSubmit={() => submit.mutate()}
+              />
             </TabsContent>
             <TabsContent value="login" className="mt-0">
-              <RegisterForm isLogin />
+              <RegisterForm
+                isLogin
+                fullName={fullName}
+                setFullName={setFullName}
+                email={email}
+                setEmail={setEmail}
+                consent={consent}
+                setConsent={setConsent}
+                isPending={submit.isPending}
+                onSubmit={() => submit.mutate()}
+              />
             </TabsContent>
           </Tabs>
         </CardHeader>
       </Card>
 
       <p className="text-xs text-muted-foreground text-center mt-4 leading-relaxed">
-        باستخدامك للمنصة فإنك توافق على معالجة بياناتك لأغراق التعليم وإرسال النتائج والشهادة إلى بريدك.
+        باستخدامك للمنصة فإنك توافق على معالجة بياناتك لأغراض التعليم وإرسال النتائج والشهادة إلى بريدك.
       </p>
     </div>
   );
+}
 
-  function RegisterForm({ isLogin = false }: { isLogin?: boolean }) {
-    const [touched, setTouched] = useState<{ name?: boolean; email?: boolean }>({});
-    const nameCheck = checkFullName(fullName);
-    const emailCheck = checkEmail(email);
-    const nameParts = fullName.trim().replace(/\s+/g, " ").split(" ").filter(Boolean).length;
+// IMPORTANT: this is a TOP-LEVEL component (defined outside AuthView) so its
+// identity stays stable across re-renders. Defining it inside AuthView caused
+// the input to lose focus after every keystroke.
+function RegisterForm({
+  isLogin,
+  fullName,
+  setFullName,
+  email,
+  setEmail,
+  consent,
+  setConsent,
+  isPending,
+  onSubmit,
+}: {
+  isLogin: boolean;
+  fullName: string;
+  setFullName: (v: string) => void;
+  email: string;
+  setEmail: (v: string) => void;
+  consent: boolean;
+  setConsent: (v: boolean | ((p: boolean) => boolean)) => void;
+  isPending: boolean;
+  onSubmit: () => void;
+}) {
+  const [touched, setTouched] = useState<{ name?: boolean; email?: boolean }>({});
+  const nameCheck = checkFullName(fullName);
+  const emailCheck = checkEmail(email);
+  const nameParts = fullName.trim().replace(/\s+/g, " ").split(" ").filter(Boolean).length;
 
-    const canSubmit =
-      nameCheck.ok && emailCheck.ok && (isLogin || consent) && !submit.isPending;
+  const canSubmit =
+    nameCheck.ok && emailCheck.ok && (isLogin || consent) && !isPending;
 
-    const onSubmit = (e: React.FormEvent) => {
-      e.preventDefault();
-      setTouched({ name: true, email: true });
-      if (!nameCheck.ok) { toast.error(nameCheck.message); return; }
-      if (!emailCheck.ok) { toast.error(emailCheck.message); return; }
-      if (!isLogin && !consent) { toast.error("يجب الموافقة على معالجة البيانات لإكمال التسجيل."); return; }
-      submit.mutate();
-    };
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setTouched({ name: true, email: true });
+    if (!nameCheck.ok) { toast.error(nameCheck.message); return; }
+    if (!emailCheck.ok) { toast.error(emailCheck.message); return; }
+    if (!isLogin && !consent) { toast.error("يجب الموافقة على معالجة البيانات لإكمال التسجيل."); return; }
+    onSubmit();
+  };
 
-    return (
-      <CardContent className="pt-4">
-        <form onSubmit={onSubmit} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor={`fn-${mode}`} className="flex items-center gap-1.5">
-              <User className="w-4 h-4 text-accent" /> الاسم الرباعي الكامل
-            </Label>
-            <Input
-              id={`fn-${mode}`}
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              onBlur={() => setTouched((t) => ({ ...t, name: true }))}
-              placeholder="مثال: محمد عبد الله أحمد العتيبي"
-              autoComplete="name"
-              aria-invalid={touched.name && !nameCheck.ok ? true : undefined}
-              aria-describedby="fn-hint"
-            />
-            <div id="fn-hint" className="flex items-center gap-1.5 text-xs">
-              {touched.name && !nameCheck.ok ? (
-                <span className="text-destructive flex items-center gap-1">
-                  <AlertCircle className="w-3.5 h-3.5" /> {nameCheck.message}
-                </span>
-              ) : (
-                <span className={nameParts >= 4 ? "text-primary flex items-center gap-1" : "text-muted-foreground flex items-center gap-1"}>
-                  {nameParts >= 4 ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Circle className="w-3.5 h-3.5" />}
-                  {nameParts >= 4 ? `تم إدخال ${nameParts} أجزاء اسمية ✓` : `أُدخل ${nameParts}/4 أجزاء اسمية على الأقل`}
-                </span>
-              )}
-            </div>
-          </div>
+  const modeKey = isLogin ? "login" : "register";
 
-          <div className="space-y-2">
-            <Label htmlFor={`em-${mode}`} className="flex items-center gap-1.5">
-              <Mail className="w-4 h-4 text-accent" /> البريد الإلكتروني
-            </Label>
-            <Input
-              id={`em-${mode}`}
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              onBlur={() => setTouched((t) => ({ ...t, email: true }))}
-              placeholder="you@example.com"
-              autoComplete="email"
-              dir="ltr"
-              aria-invalid={touched.email && !emailCheck.ok ? true : undefined}
-              aria-describedby="em-hint"
-            />
-            <div id="em-hint" className="flex items-center gap-1.5 text-xs">
-              {touched.email && !emailCheck.ok ? (
-                <span className="text-destructive flex items-center gap-1">
-                  <AlertCircle className="w-3.5 h-3.5" /> {emailCheck.message}
-                </span>
-              ) : (
-                <span className="text-muted-foreground flex items-center gap-1">
-                  <Circle className="w-3.5 h-3.5" /> يُستخدم لتسجيل الدخول وإرسال النتيجة والشهادة.
-                </span>
-              )}
-            </div>
-          </div>
-
-          {!isLogin && (
-            <button
-              type="button"
-              onClick={() => setConsent((c) => !c)}
-              aria-pressed={consent}
-              className={`w-full flex items-start gap-3 text-right rounded-lg border p-3 transition-colors ${
-                consent
-                  ? "border-primary/50 bg-primary/5"
-                  : "border-border hover:bg-muted/50"
-              }`}
-            >
-              <span
-                className={`mt-0.5 grid place-items-center w-5 h-5 rounded border-2 shrink-0 transition-colors ${
-                  consent ? "bg-primary border-primary text-primary-foreground" : "border-muted-foreground/40 bg-background"
-                }`}
-              >
-                {consent && <CheckCircle2 className="w-4 h-4" />}
-              </span>
-              <span className="text-sm leading-relaxed">
-                أوافق على معالجة بياناتي (الاسم والبريد الإلكتروني) لأغراض التعليم والاختبارات،
-                وعلى استخدام بريدي لإرسال نتائجي وشهادتي.
-              </span>
-            </button>
-          )}
-
-          <Button
-            type="submit"
-            className="w-full h-11 gap-2"
-            disabled={!canSubmit}
-          >
-            {submit.isPending ? (
-              <span className="flex items-center gap-2">
-                <span className="w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin" />
-                جارٍ المعالجة...
+  return (
+    <CardContent className="pt-4">
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor={`fn-${modeKey}`} className="flex items-center gap-1.5">
+            <User className="w-4 h-4 text-accent" /> الاسم الرباعي الكامل
+          </Label>
+          <Input
+            id={`fn-${modeKey}`}
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            onBlur={() => setTouched((t) => ({ ...t, name: true }))}
+            placeholder="مثال: محمد عبد الله أحمد العتيبي"
+            autoComplete="name"
+            aria-invalid={touched.name && !nameCheck.ok ? true : undefined}
+            aria-describedby={`fn-hint-${modeKey}`}
+          />
+          <div id={`fn-hint-${modeKey}`} className="flex items-center gap-1.5 text-xs">
+            {touched.name && !nameCheck.ok ? (
+              <span className="text-destructive flex items-center gap-1">
+                <AlertCircle className="w-3.5 h-3.5" /> {nameCheck.message}
               </span>
             ) : (
-              <>
-                <ShieldCheck className="w-4 h-4" />
-                {isLogin ? "تسجيل الدخول" : "ابدأ التعلّم"}
-              </>
+              <span className={nameParts >= 4 ? "text-primary flex items-center gap-1" : "text-muted-foreground flex items-center gap-1"}>
+                {nameParts >= 4 ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Circle className="w-3.5 h-3.5" />}
+                {nameParts >= 4 ? `تم إدخال ${nameParts} أجزاء اسمية ✓` : `أُدخل ${nameParts}/4 أجزاء اسمية على الأقل`}
+              </span>
             )}
-          </Button>
+          </div>
+        </div>
 
-          {isLogin ? (
-            <p className="text-xs text-muted-foreground text-center pt-1">
-              لإعادة الدخول من جهازٍ آخر، أدخل بريدك والاسم الرباعي المطابق لمسجّلك.
-            </p>
+        <div className="space-y-2">
+          <Label htmlFor={`em-${modeKey}`} className="flex items-center gap-1.5">
+            <Mail className="w-4 h-4 text-accent" /> البريد الإلكتروني
+          </Label>
+          <Input
+            id={`em-${modeKey}`}
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            onBlur={() => setTouched((t) => ({ ...t, email: true }))}
+            placeholder="you@example.com"
+            autoComplete="email"
+            dir="ltr"
+            aria-invalid={touched.email && !emailCheck.ok ? true : undefined}
+            aria-describedby={`em-hint-${modeKey}`}
+          />
+          <div id={`em-hint-${modeKey}`} className="flex items-center gap-1.5 text-xs">
+            {touched.email && !emailCheck.ok ? (
+              <span className="text-destructive flex items-center gap-1">
+                <AlertCircle className="w-3.5 h-3.5" /> {emailCheck.message}
+              </span>
+            ) : (
+              <span className="text-muted-foreground flex items-center gap-1">
+                <Circle className="w-3.5 h-3.5" /> يُستخدم لتسجيل الدخول وإرسال النتيجة والشهادة.
+              </span>
+            )}
+          </div>
+        </div>
+
+        {!isLogin && (
+          <button
+            type="button"
+            onClick={() => setConsent((c) => !c)}
+            aria-pressed={consent}
+            className={`w-full flex items-start gap-3 text-right rounded-lg border p-3 transition-colors ${
+              consent
+                ? "border-primary/50 bg-primary/5"
+                : "border-border hover:bg-muted/50"
+            }`}
+          >
+            <span
+              className={`mt-0.5 grid place-items-center w-5 h-5 rounded border-2 shrink-0 transition-colors ${
+                consent ? "bg-primary border-primary text-primary-foreground" : "border-muted-foreground/40 bg-background"
+              }`}
+            >
+              {consent && <CheckCircle2 className="w-4 h-4" />}
+            </span>
+            <span className="text-sm leading-relaxed">
+              أوافق على معالجة بياناتي (الاسم والبريد الإلكتروني) لأغراض التعليم والاختبارات،
+              وعلى استخدام بريدي لإرسال نتائجي وشهادتي.
+            </span>
+          </button>
+        )}
+
+        <Button
+          type="submit"
+          className="w-full h-11 gap-2"
+          disabled={!canSubmit}
+        >
+          {isPending ? (
+            <span className="flex items-center gap-2">
+              <span className="w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin" />
+              جارٍ المعالجة...
+            </span>
           ) : (
-            <p className="text-xs text-muted-foreground text-center pt-1">
-              تُحفظ بياناتك بشكلٍ دائم وآمن، ولن تُطلب في كل زيارة.
-            </p>
+            <>
+              <ShieldCheck className="w-4 h-4" />
+              {isLogin ? "تسجيل الدخول" : "ابدأ التعلّم"}
+            </>
           )}
-        </form>
-      </CardContent>
-    );
-  }
+        </Button>
+
+        {isLogin ? (
+          <p className="text-xs text-muted-foreground text-center pt-1">
+            لإعادة الدخول من جهازٍ آخر، أدخل بريدك والاسم الرباعي المطابق لمسجّلك.
+          </p>
+        ) : (
+          <p className="text-xs text-muted-foreground text-center pt-1">
+            تُحفظ بياناتك بشكلٍ دائم وآمن، ولن تُطلب في كل زيارة.
+          </p>
+        )}
+      </form>
+    </CardContent>
+  );
 }
