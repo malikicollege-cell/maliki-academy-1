@@ -106,3 +106,17 @@ Verification (agent-browser, real pointer clicks):
 
 Stage Summary:
 - Registration & data entry fully fixed and verified end-to-end in browser. Both register and login flows navigate to dashboard. Live validation guides the user. Consent toggle is reliable (real button, not label-wrapped Radix checkbox).
+
+---
+Task ID: FIX-ADMIN-PW
+Agent: main (Z.ai Code)
+Task: Set admin login password to 00000.
+
+Work Log:
+- Computed SHA-256 hash of "00000" and upserted Settings.singleton.adminPasswordHash.
+- Verified via curl: POST /api/admin/login {password:"00000"} → HTTP 200 {"ok":true}; admin stats accessible with session cookie.
+- Verified old password "admin123" now returns HTTP 401 {"error":"كلمة مرور الإدارة غير صحيحة."}.
+- Browser test: opened ?v=admin, filled password "00000", clicked دخول → admin dashboard renders with tabs (نظرة عامة / التصحيح / الشهادات والبريد / الإعدادات) and stats cards. VLM confirmed.
+
+Stage Summary:
+- Admin login password is now 00000 (replaces previous default admin123). Works end-to-end in browser and API.
