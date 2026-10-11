@@ -35,11 +35,19 @@ type ChaptersResp = {
 
 export function HomeView() {
   const { go } = useNav();
+  // `me` is the source of truth for "logged in?" — it is updated synchronously
+  // in the auth onSuccess handler via setQueryData, so the button below never
+  // bounces a freshly-logged-in user back to the auth page.
+  const me = useQuery({
+    queryKey: ["me"],
+    queryFn: () => api<{ student: { id: string; fullName: string; email: string } | null }>("/api/me"),
+  });
   const { data, isLoading } = useQuery({
     queryKey: ["chapters"],
     queryFn: () => api<ChaptersResp>("/api/chapters"),
   });
 
+  const loggedIn = !!me.data?.student;
   const lessons = data?.chapters.flatMap((c) => c.lessons) ?? [];
   const completed = lessons.filter((l) => data?.progress[l.id]?.completed).length;
   const total = lessons.length;
@@ -67,9 +75,9 @@ export function HomeView() {
             وشهادةٍ إلكترونية تُرسل إلى بريدك عند الاجتياز.
           </p>
           <div className="flex flex-wrap gap-3">
-            <Button size="lg" onClick={() => go(data?.loggedIn ? "dashboard" : "auth")} className="bg-accent text-accent-foreground hover:bg-accent/90 gap-2 text-base h-12 px-7">
+            <Button size="lg" onClick={() => go(loggedIn ? "dashboard" : "auth")} className="bg-accent text-accent-foreground hover:bg-accent/90 gap-2 text-base h-12 px-7">
               <GraduationCap className="w-5 h-5" />
-              ابدأ التعلّم
+              {loggedIn ? "لوحتي" : "ابدأ التعلّم"}
             </Button>
             <Button size="lg" variant="outline" onClick={() => document.getElementById("chapters")?.scrollIntoView({ behavior: "smooth" })} className="bg-transparent border-primary-foreground/40 text-primary-foreground hover:bg-primary-foreground/10 gap-2 h-12 px-7">
               <BookOpen className="w-5 h-5" />
@@ -80,7 +88,7 @@ export function HomeView() {
       </section>
 
       {/* Progress (if logged in) */}
-      {data?.loggedIn && (
+      {loggedIn && data && (
         <section className="mt-6 grid gap-4 sm:grid-cols-3">
           <Card className="border-border">
             <CardHeader className="pb-2"><CardTitle className="text-sm text-muted-foreground">تقدّمك في الدروس</CardTitle></CardHeader>
@@ -219,7 +227,7 @@ export function HomeView() {
                       return (
                         <div key={l.id} className="flex items-center justify-between gap-3 py-2.5 px-2">
                           <button
-                            onClick={() => go(data.loggedIn ? "lesson" : "auth", data.loggedIn ? { id: l.id } : {})}
+                            onClick={() => go(loggedIn ? "lesson" : "auth", loggedIn ? { id: l.id } : {})}
                             className="flex items-center gap-3 text-right group min-w-0"
                           >
                             {done ? (
@@ -245,7 +253,7 @@ export function HomeView() {
                             <Button
                               size="sm"
                               variant={done ? "outline" : "default"}
-                              onClick={() => go(data.loggedIn ? "lesson" : "auth", data.loggedIn ? { id: l.id } : {})}
+                              onClick={() => go(loggedIn ? "lesson" : "auth", loggedIn ? { id: l.id } : {})}
                               className="gap-1"
                             >
                               {done ? "مراجعة" : "ابدأ الدرس"}

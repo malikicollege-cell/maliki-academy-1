@@ -37,7 +37,19 @@ export function DashboardView() {
     queryFn: () => api<ChaptersResp>("/api/chapters"),
   });
 
-  if (!isLoading && data?.loggedIn === false) {
+  // Wait for the auth check (me) to finish before deciding. Using isFetching
+  // (not isLoading) so we also block during background refetches triggered
+  // right after login. This prevents a flash of "must login" + "ابدأ التعلّم"
+  // button that bounces the user back to the auth page.
+  if (me.isFetching || !me.data) {
+    return (
+      <div className="container mx-auto px-4 py-20 flex justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (!me.data.student) {
     return (
       <div className="container mx-auto px-4 py-16 text-center">
         <p className="text-muted-foreground mb-4">يجب تسجيل الدخول لعرض لوحتك.</p>

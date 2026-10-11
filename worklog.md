@@ -141,3 +141,37 @@ Verification (agent-browser, character-by-character typing):
 
 Stage Summary:
 - Input focus is now stable during typing. Registration UX works smoothly for real users.
+
+---
+Task ID: FIX-BOUNCE
+Agent: main (Z.ai Code)
+Task: Fix "ابدأ التعلّم button bounces back to auth page after login".
+
+Root Cause:
+- After successful registration/login, auth-view's onSuccess called invalidateQueries(["me"]) then immediately go("dashboard"). invalidateQueries marks the cache stale but returns the OLD data (student: null) synchronously while refetching in the background.
+- DashboardView checked `!isLoading && data?.loggedIn === false` using the stale chapters cache (loggedIn=false) → showed "يجب تسجيل الدخول" + "ابدأ التعلّم" button → user clicked it → go("auth") → bounced back to registration. This is exactly the user's report.
+- Same class of bug in home-view: the main CTA used `data?.loggedIn` (stale) so a freshly-logged-in user on the home page could be sent to auth.
+
+Fix (3 files):
+1. src/components/platform/auth-view.tsx onSuccess:
+   - qc.setQueryData(["me"], { student: res.student }) — update cache SYNCHRONOUSLY so downstream views see the logged-in student immediately.
+   - await qc.refetchQueries({ queryKey: ["chapters"] }) — WAIT for chapters refetch before navigating.
+   - Then go("dashboard").
+2. src/components/platform/dashboard-view.tsx:
+   - Use `me` (the /api/me query) as the source of truth, not data.loggedIn.
+   - While me.isFetching or me.data is undefined → show spinner (not "must login").
+   - Only show "must login" when me.data.student === null AND not fetching.
+3. src/components/platform/home-view.tsx:
+   - Added `me` query; derived `loggedIn = !!me.data?.student`.
+   - Main CTA: go(loggedIn ? "dashboard" : "auth") and label "لوحتي" when logged in.
+   - Lesson list buttons use `loggedIn` instead of `data.loggedIn`.
+   - Progress section guarded with `{loggedIn && data && (` to avoid TypeError on data.progress/data.comprehensive when chapters cache is still loading (this had caused a client-side crash after the first fix).
+
+Verification (agent-browser, full flow):
+- Register → URL=?v=dashboard, "أهلًا بك في لوحتك" shown. ✅
+- Open home while logged in → NO errors, CTA says "لوحتي" (not "ابدأ التعلّم"). ✅
+- Click "لوحتي" CTA → URL=?v=dashboard, dashboard renders. ✅ (previously bounced to auth)
+- Lint clean.
+
+Stage Summary:
+- Login no longer bounces back to the auth page. The "ابدأ التعلّم" button correctly becomes "لوحتي" after login and navigates to the dashboard.

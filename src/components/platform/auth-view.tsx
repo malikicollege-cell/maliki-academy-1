@@ -50,15 +50,19 @@ export function AuthView() {
   const submit = useMutation({
     mutationFn: async () => {
       const path = mode === "register" ? "/api/auth/register" : "/api/auth/login";
-      return api<{ student: { id: string } }>(path, {
+      return api<{ student: { id: string; fullName: string; email: string } }>(path, {
         method: "POST",
         body: JSON.stringify({ fullName, email, consent }),
       });
     },
-    onSuccess: async () => {
+    onSuccess: async (res) => {
       toast.success(mode === "register" ? "تم إنشاء حسابك بنجاح. أهلًا بك!" : "تم تسجيل دخولك. أهلًا بعودتك!");
-      await qc.invalidateQueries({ queryKey: ["me"] });
-      await qc.invalidateQueries({ queryKey: ["chapters"] });
+      // Set the cache immediately so downstream views (dashboard/home) see the
+      // logged-in student WITHOUT waiting for a refetch — otherwise they may
+      // briefly read the stale `student: null` and redirect back to auth.
+      qc.setQueryData(["me"], { student: res.student });
+      // Also refetch chapters (which carries loggedIn + progress) and WAIT for it.
+      await qc.refetchQueries({ queryKey: ["chapters"] });
       go("dashboard");
     },
     onError: (e: Error) => toast.error(e.message),
