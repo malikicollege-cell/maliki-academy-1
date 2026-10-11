@@ -7,10 +7,34 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import { GraduationCap, Mail, User, ShieldCheck } from "lucide-react";
+import {
+  GraduationCap,
+  Mail,
+  User,
+  ShieldCheck,
+  CheckCircle2,
+  Circle,
+  AlertCircle,
+} from "lucide-react";
+
+// Client-side validation (mirrors server logic in src/lib/auth.ts)
+function checkFullName(name: string): { ok: boolean; message?: string } {
+  const trimmed = name.trim().replace(/\s+/g, " ");
+  if (trimmed.length < 8) return { ok: false, message: "الرجاء إدخال الاسم الرباعي كاملًا." };
+  const parts = trimmed.split(" ").filter(Boolean);
+  if (parts.length < 4)
+    return { ok: false, message: "يجب أن يحتوي الاسم على أربعة أجزاء اسمية على الأقل (الاسم والأب والجد واللقب)." };
+  const re = /^[\p{L}\p{M}\-']+$/u;
+  for (const p of parts) if (!re.test(p)) return { ok: false, message: "يحتوي الاسم على رموز غير مقبولة." };
+  return { ok: true };
+}
+function checkEmail(email: string): { ok: boolean; message?: string } {
+  const re = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!re.test(email.trim())) return { ok: false, message: "البريد الإلكتروني غير صحيح." };
+  return { ok: true };
+}
 
 export function AuthView() {
   const { go } = useNav();
@@ -76,70 +100,136 @@ export function AuthView() {
   );
 
   function RegisterForm({ isLogin = false }: { isLogin?: boolean }) {
+    const [touched, setTouched] = useState<{ name?: boolean; email?: boolean }>({});
+    const nameCheck = checkFullName(fullName);
+    const emailCheck = checkEmail(email);
+    const nameParts = fullName.trim().replace(/\s+/g, " ").split(" ").filter(Boolean).length;
+
+    const canSubmit =
+      nameCheck.ok && emailCheck.ok && (isLogin || consent) && !submit.isPending;
+
+    const onSubmit = (e: React.FormEvent) => {
+      e.preventDefault();
+      setTouched({ name: true, email: true });
+      if (!nameCheck.ok) { toast.error(nameCheck.message); return; }
+      if (!emailCheck.ok) { toast.error(emailCheck.message); return; }
+      if (!isLogin && !consent) { toast.error("يجب الموافقة على معالجة البيانات لإكمال التسجيل."); return; }
+      submit.mutate();
+    };
+
     return (
-      <CardContent className="space-y-4 pt-4">
-        <div className="space-y-2">
-          <Label htmlFor={`fn-${mode}`} className="flex items-center gap-1.5">
-            <User className="w-4 h-4 text-accent" /> الاسم الرباعي الكامل
-          </Label>
-          <Input
-            id={`fn-${mode}`}
-            value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
-            placeholder="مثال: محمد عبد الله أحمد العتيبي"
-            autoComplete="name"
-          />
-          <p className="text-xs text-muted-foreground">
-            يجب أن يحتوي على أربعة أجزاء اسمية على الأقل (الاسم، الأب، الجد، اللقب).
-          </p>
-        </div>
-
-        <div className="space-y-2">
-          <Label htmlFor={`em-${mode}`} className="flex items-center gap-1.5">
-            <Mail className="w-4 h-4 text-accent" /> البريد الإلكتروني
-          </Label>
-          <Input
-            id={`em-${mode}`}
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@example.com"
-            autoComplete="email"
-            dir="ltr"
-          />
-          <p className="text-xs text-muted-foreground">
-            يُستخدم لتسجيل الدخول وإرسال النتيجة والشهادة.
-          </p>
-        </div>
-
-        {!isLogin && (
-          <label className="flex items-start gap-3 cursor-pointer rounded-lg border border-border p-3 hover:bg-muted/50 transition-colors">
-            <Checkbox
-              checked={consent}
-              onCheckedChange={(v) => setConsent(v === true)}
-              className="mt-0.5"
+      <CardContent className="pt-4">
+        <form onSubmit={onSubmit} className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor={`fn-${mode}`} className="flex items-center gap-1.5">
+              <User className="w-4 h-4 text-accent" /> الاسم الرباعي الكامل
+            </Label>
+            <Input
+              id={`fn-${mode}`}
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              onBlur={() => setTouched((t) => ({ ...t, name: true }))}
+              placeholder="مثال: محمد عبد الله أحمد العتيبي"
+              autoComplete="name"
+              aria-invalid={touched.name && !nameCheck.ok ? true : undefined}
+              aria-describedby="fn-hint"
             />
-            <span className="text-sm leading-relaxed">
-              أوافق على معالجة بياناتي (الاسم والبريد الإلكتروني) لأغراض التعليم والاختبارات،
-              وعلى استخدام بريدي لإرسال نتائجي وشهادتي.
-            </span>
-          </label>
-        )}
+            <div id="fn-hint" className="flex items-center gap-1.5 text-xs">
+              {touched.name && !nameCheck.ok ? (
+                <span className="text-destructive flex items-center gap-1">
+                  <AlertCircle className="w-3.5 h-3.5" /> {nameCheck.message}
+                </span>
+              ) : (
+                <span className={nameParts >= 4 ? "text-primary flex items-center gap-1" : "text-muted-foreground flex items-center gap-1"}>
+                  {nameParts >= 4 ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Circle className="w-3.5 h-3.5" />}
+                  {nameParts >= 4 ? `تم إدخال ${nameParts} أجزاء اسمية ✓` : `أُدخل ${nameParts}/4 أجزاء اسمية على الأقل`}
+                </span>
+              )}
+            </div>
+          </div>
 
-        <Button
-          className="w-full h-11 gap-2"
-          onClick={() => submit.mutate()}
-          disabled={submit.isPending || (!isLogin && !consent)}
-        >
-          <ShieldCheck className="w-4 h-4" />
-          {isLogin ? "تسجيل الدخول" : "ابدأ التعلّم"}
-        </Button>
+          <div className="space-y-2">
+            <Label htmlFor={`em-${mode}`} className="flex items-center gap-1.5">
+              <Mail className="w-4 h-4 text-accent" /> البريد الإلكتروني
+            </Label>
+            <Input
+              id={`em-${mode}`}
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              onBlur={() => setTouched((t) => ({ ...t, email: true }))}
+              placeholder="you@example.com"
+              autoComplete="email"
+              dir="ltr"
+              aria-invalid={touched.email && !emailCheck.ok ? true : undefined}
+              aria-describedby="em-hint"
+            />
+            <div id="em-hint" className="flex items-center gap-1.5 text-xs">
+              {touched.email && !emailCheck.ok ? (
+                <span className="text-destructive flex items-center gap-1">
+                  <AlertCircle className="w-3.5 h-3.5" /> {emailCheck.message}
+                </span>
+              ) : (
+                <span className="text-muted-foreground flex items-center gap-1">
+                  <Circle className="w-3.5 h-3.5" /> يُستخدم لتسجيل الدخول وإرسال النتيجة والشهادة.
+                </span>
+              )}
+            </div>
+          </div>
 
-        {isLogin && (
-          <p className="text-xs text-muted-foreground text-center pt-1">
-            لإعادة الدخول من جهازٍ آخر، أدخل بريدك والاسم الرباعي المطابق لمسجّلك.
-          </p>
-        )}
+          {!isLogin && (
+            <button
+              type="button"
+              onClick={() => setConsent((c) => !c)}
+              aria-pressed={consent}
+              className={`w-full flex items-start gap-3 text-right rounded-lg border p-3 transition-colors ${
+                consent
+                  ? "border-primary/50 bg-primary/5"
+                  : "border-border hover:bg-muted/50"
+              }`}
+            >
+              <span
+                className={`mt-0.5 grid place-items-center w-5 h-5 rounded border-2 shrink-0 transition-colors ${
+                  consent ? "bg-primary border-primary text-primary-foreground" : "border-muted-foreground/40 bg-background"
+                }`}
+              >
+                {consent && <CheckCircle2 className="w-4 h-4" />}
+              </span>
+              <span className="text-sm leading-relaxed">
+                أوافق على معالجة بياناتي (الاسم والبريد الإلكتروني) لأغراض التعليم والاختبارات،
+                وعلى استخدام بريدي لإرسال نتائجي وشهادتي.
+              </span>
+            </button>
+          )}
+
+          <Button
+            type="submit"
+            className="w-full h-11 gap-2"
+            disabled={!canSubmit}
+          >
+            {submit.isPending ? (
+              <span className="flex items-center gap-2">
+                <span className="w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin" />
+                جارٍ المعالجة...
+              </span>
+            ) : (
+              <>
+                <ShieldCheck className="w-4 h-4" />
+                {isLogin ? "تسجيل الدخول" : "ابدأ التعلّم"}
+              </>
+            )}
+          </Button>
+
+          {isLogin ? (
+            <p className="text-xs text-muted-foreground text-center pt-1">
+              لإعادة الدخول من جهازٍ آخر، أدخل بريدك والاسم الرباعي المطابق لمسجّلك.
+            </p>
+          ) : (
+            <p className="text-xs text-muted-foreground text-center pt-1">
+              تُحفظ بياناتك بشكلٍ دائم وآمن، ولن تُطلب في كل زيارة.
+            </p>
+          )}
+        </form>
       </CardContent>
     );
   }

@@ -81,3 +81,28 @@ Stage Summary:
 - Default admin password: admin123 (changeable in admin settings).
 - Email requires SMTP configuration in admin settings (الإعدادات → إعدادات البريد) to actually deliver; otherwise logged as FAILED with reason.
 - Lint clean. Dev server runs on port 3000.
+
+---
+Task ID: FIX-REG
+Agent: main (Z.ai Code)
+Task: Fix registration & data entry problem (consent checkbox not toggling, form not submitting).
+
+Root Cause:
+- The consent checkbox used a native <label> wrapping a Radix Checkbox (rendered as <button role=checkbox>). Native <label> only activates real form controls (input/select/textarea) on click — NOT buttons. So clicking the consent text (which looked clickable, cursor:pointer) did nothing, and the submit button stayed disabled forever.
+- Additionally, the form used <Button onClick> instead of a real <form onSubmit>, so Enter key didn't submit, and there was no live validation feedback.
+
+Fix (src/components/platform/auth-view.tsx):
+- Replaced <label>+Radix Checkbox with a real <button type="button" onClick={toggle consent}> containing a visual checkbox indicator (border + CheckCircle2 when checked, aria-pressed for a11y). Entire area is now clickable and keyboard-accessible.
+- Wrapped form fields in a real <form onSubmit>. Submit now works via button click OR Enter key.
+- Added live validation: name-part counter ("أُدخل X/4 أجزاء"), green "تم إدخال X أجزاء ✓" when valid, red error hint on blur (touched state), email format hint. aria-invalid + aria-describedby for screen readers.
+- Submit button shows spinner + "جارٍ المعالجة..." during submission.
+- Moved client-side validation helpers (checkFullName, checkEmail) inline to avoid importing server-only @/lib/auth (which bundles Prisma client) into the browser.
+
+Verification (agent-browser, real pointer clicks):
+- Register: fill name (hint "تم إدخال 5 أجزاء ✓") → fill email → submit disabled before consent → click consent (aria-pressed=true) → submit enabled → click submit → URL=?v=dashboard, "أهلًا بك في لوحتك" shown, student saved to DB. ✅
+- Login: click "دخول لحسابي" tab (real pointer click) → form switches (no consent, button="تسليم الدخول") → fill name+email with fresh refs → submit enabled → click → URL=?v=dashboard. ✅
+- Login API verified via curl: HTTP 200 + session cookie + /api/me returns student. Wrong name → 403. ✅
+- Lint clean. Dev server running on port 3000.
+
+Stage Summary:
+- Registration & data entry fully fixed and verified end-to-end in browser. Both register and login flows navigate to dashboard. Live validation guides the user. Consent toggle is reliable (real button, not label-wrapped Radix checkbox).
