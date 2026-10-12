@@ -32,11 +32,11 @@ const {
   templatePath = "/home/z/my-project/public/certificate-template.jpg",
   outPath = "/home/z/my-project/certificates/cert.pdf",
   // Vertical positions as fraction of height.
-  // Name and mark sit ABOVE their dashed lines (which are at ~46% and ~50%),
-  // so the text baseline clears the line with a small gap.
-  nameY = 0.395,   // above the ~46% dashed line (gap ~5%)
-  gradeY = 0.435,  // above the ~50% dashed line (gap ~5%)
-  dateY = 0.802,   // on the "صدرت هذه الشهادة بتاريخ:" line
+  // Dashed line 1 is at y≈43.1% (اسم الطالب), line 2 at y≈49.7% (النتيجة والتقدير).
+  // Place text ABOVE each line with a clear gap so it doesn't touch the dashes.
+  nameY = 0.385,   // above the 43.1% dashed line (gap ~4.6%)
+  gradeY = 0.45,   // above the 49.7% dashed line (gap ~4.7%)
+  dateY = 0.808,   // on the "صدرت هذه الشهادة بتاريخ:" line (label band ~79-82%)
   fontSize = 38,
 } = args;
 
