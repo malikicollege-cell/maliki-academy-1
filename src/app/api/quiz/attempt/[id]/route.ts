@@ -26,6 +26,16 @@ export async function GET(
   const settings = await getSettings();
   const showAnswers = settings.showAnswersAfter;
 
+  // Email status: did the certificate email get sent successfully?
+  let emailSent = false;
+  if (attempt.certificate) {
+    const log = await db.emailLog.findFirst({
+      where: { certificateId: attempt.certificate.id, status: "SENT" },
+      select: { id: true },
+    });
+    emailSent = !!log;
+  }
+
   return NextResponse.json({
     attempt: {
       id: attempt.id,
@@ -42,7 +52,9 @@ export async function GET(
       submittedAt: attempt.submittedAt,
       gradedAt: attempt.gradedAt,
     },
+    studentName: student.fullName,
     certificate: attempt.certificate,
+    emailSent,
     answers: showAnswers
       ? attempt.answers.map((a) => ({
           questionId: a.questionId,

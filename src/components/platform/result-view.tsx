@@ -25,6 +25,8 @@ type AttemptResp = {
     score: number; maxScore: number; percentage: number; passed: boolean;
     threshold: number; grade: string; startedAt: string; submittedAt: string | null;
   };
+  studentName?: string;
+  emailSent?: boolean;
   certificate: { id: string; serial: string } | null;
   answers: {
     questionId: string; type: string; prompt: string; options: string[];
@@ -69,6 +71,8 @@ export function ResultView({ attemptId }: { attemptId: string }) {
   const a = data.attempt;
   const isComp = a.examType === "COMPREHENSIVE";
   const passed = a.passed;
+  const studentName = data.studentName || "الطالب";
+  const emailSent = !!data.emailSent;
 
   return (
     <div className="container mx-auto px-4 py-8 max-w-3xl">
@@ -96,23 +100,56 @@ export function ResultView({ attemptId }: { attemptId: string }) {
         </div>
       </Card>
 
-      {/* Certificate block */}
+      {/* Certificate block — prominent, shown when comprehensive exam passed (>50%) */}
       {isComp && passed && data.certificate && (
-        <Card className="border-accent/40 bg-accent/5 mt-5">
-          <CardContent className="p-5 flex flex-col sm:flex-row items-center gap-4">
-            <Award className="w-12 h-12 text-accent shrink-0" />
-            <div className="flex-1 text-center sm:text-right">
-              <div className="font-bold text-primary">صدرت شهادتك بنجاح</div>
-              <div className="text-sm text-muted-foreground mt-1 flex flex-wrap items-center justify-center sm:justify-start gap-x-3 gap-y-1">
-                <span>رقم الشهادة: <strong className="text-foreground" dir="ltr">{data.certificate.serial}</strong></span>
-                <span className="flex items-center gap-1"><Mail className="w-4 h-4" /> تم إرسال الشهادة إلى بريدك</span>
+        <Card className="border-accent/50 bg-gradient-to-bl from-accent/10 to-accent/5 mt-5 overflow-hidden">
+          <CardContent className="p-0">
+            <div className="p-5 sm:p-6 flex flex-col sm:flex-row items-start gap-4">
+              <div className="grid place-items-center w-14 h-14 rounded-2xl bg-accent text-accent-foreground shrink-0 shadow-md">
+                <Award className="w-8 h-8" />
+              </div>
+              <div className="flex-1 min-w-0 w-full">
+                <div className="font-bold text-primary text-lg flex items-center gap-2" style={{ fontFamily: "var(--font-amiri), serif" }}>
+                  <CheckCircle2 className="w-5 h-5 text-accent" /> صدرت شهادتك بنجاح
+                </div>
+                <p className="text-sm text-muted-foreground mt-1">
+                  تحتوي الشهادة على اسمك الرباعي ونتيجتك النهائية وتقديرك وتاريخ الإصدار ورقم التحقق.
+                </p>
+                {/* Certificate data preview */}
+                <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm">
+                  <div className="rounded-lg bg-background/70 border border-border p-2.5">
+                    <div className="text-[11px] text-muted-foreground mb-0.5">الاسم الرباعي</div>
+                    <div className="font-semibold text-primary truncate text-xs" title={studentName}>{studentName}</div>
+                  </div>
+                  <div className="rounded-lg bg-background/70 border border-border p-2.5">
+                    <div className="text-[11px] text-muted-foreground mb-0.5">النتيجة</div>
+                    <div className="font-semibold text-primary">{a.percentage}%</div>
+                  </div>
+                  <div className="rounded-lg bg-background/70 border border-border p-2.5">
+                    <div className="text-[11px] text-muted-foreground mb-0.5">التقدير</div>
+                    <div className="font-semibold text-accent">{a.grade}</div>
+                  </div>
+                  <div className="rounded-lg bg-background/70 border border-border p-2.5">
+                    <div className="text-[11px] text-muted-foreground mb-0.5">رقم الشهادة</div>
+                    <div className="font-mono text-xs text-foreground truncate" dir="ltr" title={data.certificate.serial}>{data.certificate.serial}</div>
+                  </div>
+                </div>
+                <div className="text-xs text-muted-foreground mt-2 flex items-center gap-1.5">
+                  <Mail className="w-3.5 h-3.5" />
+                  {emailSent ? "تم إرسال نسخة إلى بريدك الإلكتروني." : "تعذّر إرسال البريد حاليًا — يمكنك تحميل الشهادة أدناه."}
+                </div>
               </div>
             </div>
-            <Button className="bg-accent text-accent-foreground hover:bg-accent/90 gap-2" asChild>
-              <a href={`/api/certificate/${data.certificate.id}/download`} target="_blank" rel="noreferrer">
-                <Download className="w-4 h-4" /> تحميل الشهادة
-              </a>
-            </Button>
+            <div className="border-t border-accent/20 bg-background/40 px-5 sm:px-6 py-3 flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div className="text-xs text-muted-foreground text-center sm:text-right">
+                اضغط زر التحميل لتنزيل شهادتك بصيغة PDF قابلة للطباعة.
+              </div>
+              <Button size="lg" className="bg-accent text-accent-foreground hover:bg-accent/90 gap-2 w-full sm:w-auto" asChild>
+                <a href={`/api/certificate/${data.certificate.id}/download`} target="_blank" rel="noreferrer">
+                  <Download className="w-5 h-5" /> تحميل الشهادة (PDF)
+                </a>
+              </Button>
+            </div>
           </CardContent>
         </Card>
       )}
