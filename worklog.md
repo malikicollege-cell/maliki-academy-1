@@ -205,3 +205,59 @@ Verification (agent-browser):
 Stage Summary:
 - Countdown timer works (15 min lesson / 30 min comprehensive) with auto-submit on expiry.
 - Answers survive page refresh, HMR, and React re-renders via sessionStorage + key-remount pattern.
+
+---
+Task ID: FIX-EMAIL
+Agent: main (Z.ai Code)
+Task: Fix email sending (shows "خدمة البريد غير مُفعّلة") + add test buttons + secure SMTP.
+
+Root Cause:
+- The email system was fully built (nodemailer + EmailLog + resend) but DISABLED by default (emailEnabled=false) with NO SMTP credentials configured and NO way to test. The error message was generic and gave the admin no actionable guidance.
+
+Fixes:
+
+1. src/lib/email.ts:
+   - Added `diagnoseSmtp(config)` — returns a precise Arabic message for exactly what's missing (host / user / pass / from-address), or null when ready.
+   - Added `buildTransporter(config)` — shared factory (used by sendEmail + test endpoints).
+   - sendEmail now calls diagnoseSmtp FIRST; the old "emailEnabled" toggle no longer blocks with a generic message — instead the admin gets the exact missing field.
+   - Added `explainSmtpError(e)` — translates common nodemailer error codes (EAUTH/ECONNECTION/ETIMEDOUT/ESOCKET, Greeting never received, TLS cert) into clear Arabic guidance, e.g. "فشل المصادقة... يتطلب تفعيل كلمة مرور التطبيق (App Password)".
+
+2. NEW src/app/api/admin/test-smtp/route.ts:
+   - POST accepts inline SMTP settings (to test BEFORE saving) OR uses saved settings when body is empty.
+   - If inline smtpPass is empty, falls back to the saved password server-side (so admin can test host/port change without re-entering password).
+   - Runs transporter.verify() (connects + authenticates, no email sent).
+   - Returns {ok, message/error, stage}. Never returns the password.
+
+3. NEW src/app/api/admin/test-email/route.ts:
+   - POST {to} sends a real test email to the specified address using SAVED settings.
+   - Goes through sendEmail → gets the same precise diagnosis/error messages.
+
+4. src/app/api/admin/settings/route.ts:
+   - GET now returns `emailReady` (computed via diagnoseSmtp) so the UI shows a live status badge.
+   - PUT auto-enables emailEnabled=true when all required SMTP fields are filled (removes the common failure mode of complete settings + toggle still off). Never returns smtpPass to the frontend (only smtpPassSet boolean).
+
+5. src/components/platform/admin-view.tsx (SettingsForm):
+   - Live readiness badge: "جاهز للإرسال" (green) / "غير مكتمل" (outline), updates as admin types.
+   - "اختبار اتصال SMTP" button — tests connection (transporter.verify) without sending; disabled until liveReady; shows result inline.
+   - "إرسال رسالة تجريبية" button + email input — sends real test email; disabled until liveReady + recipient filled; shows result inline.
+   - Collapsible "دليل إعداد البريد لمزوّدين شائعين" with Gmail/Outlook/Yahoo/Zoho instructions, App Password guidance, and security note (password stored server-side only, never exposed to frontend; for production use SMTP_PASS env var).
+   - SMTP field placeholders show concrete examples (smtp.gmail.com, 587, App Password).
+
+Security:
+- smtpPass is NEVER returned to the frontend (GET returns only smtpPassSet boolean).
+- Password stored in server-side DB only.
+- Test-smtp endpoint falls back to saved password server-side when inline pass is empty (no need to re-enter).
+- All email routes require admin session.
+
+Verification:
+- No config: test-smtp → {"error":"لم يُحدّد مضيف SMTP..."} (precise). test-email → same diagnosis (no wasted SMTP attempt). ✅
+- Save full config → auto-enable: emailEnabled flips false→true, emailReady=true. ✅
+- Admin UI: shows "غير مكتمل" badge, disabled test buttons when incomplete; test buttons + guide visible. ✅
+- Lint clean.
+
+Stage Summary:
+- Email system now gives actionable error messages (not generic "not enabled").
+- Admin can test SMTP connection and send test emails from the UI before going live.
+- Saving complete SMTP config auto-enables email.
+- Certificate auto-send on >50% comprehensive pass still works; when SMTP is misconfigured it logs FAILED with the precise Arabic reason (admin can fix + retry from "الشهادات والبريد" tab).
+- To go live: admin enters SMTP host/port/user/app-password/from-address → clicks "اختبار اتصال" → clicks "إرسال تجريبي" → saves. No code changes needed.

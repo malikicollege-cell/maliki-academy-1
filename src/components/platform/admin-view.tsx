@@ -27,6 +27,7 @@ import {
   CheckCircle2,
   XCircle,
   Send,
+  PlugZap,
 } from "lucide-react";
 
 export function AdminView() {
@@ -367,6 +368,44 @@ function SettingsForm({ initial, onSave, saving }: { initial: any; onSave: (b: a
   const [f, setF] = useState<any>({ ...initial, smtpPass: "", adminPassword: "", gradeScaleText: JSON.stringify(initial.gradeScale, null, 2) });
   const set = (k: string, v: any) => setF((p: any) => ({ ...p, [k]: v }));
 
+  const [testSmtpResult, setTestSmtpResult] = useState<{ ok: boolean; message?: string; error?: string } | null>(null);
+  const [testEmailTo, setTestEmailTo] = useState("");
+  const [testEmailResult, setTestEmailResult] = useState<{ ok: boolean; message?: string; error?: string } | null>(null);
+
+  // Compute live readiness from the form values (so the badge updates as the
+  // admin types, before saving).
+  const liveReady = !!(f.smtpHost?.trim() && f.smtpUser?.trim() && (f.smtpPass?.trim() || f.smtpPassSet) && f.emailFromAddress?.trim());
+
+  const testSmtp = useMutation({
+    mutationFn: () =>
+      api<{ ok: boolean; message?: string; error?: string }>("/api/admin/test-smtp", {
+        method: "POST",
+        body: JSON.stringify({
+          smtpHost: f.smtpHost,
+          smtpPort: f.smtpPort,
+          smtpUser: f.smtpUser,
+          smtpPass: f.smtpPass, // empty string falls back to saved password server-side
+          emailFromName: f.emailFromName,
+          emailFromAddress: f.emailFromAddress,
+        }),
+      }),
+    onSuccess: (d) => { setTestSmtpResult(d); if (d.ok) toast.success(d.message || "تم الاتصال بنجاح."); else toast.error(d.error || "فشل الاتصال."); },
+    onError: (e: Error) => { setTestSmtpResult({ ok: false, error: e.message }); toast.error(e.message); },
+  });
+
+  const testEmail = useMutation({
+    mutationFn: () =>
+      api<{ ok: boolean; error?: string }>("/api/admin/test-email", {
+        method: "POST",
+        body: JSON.stringify({ to: testEmailTo }),
+      }),
+    onSuccess: (d) => {
+      if (d.ok) { setTestEmailResult({ ok: true, message: `تم إرسال رسالة تجريبية إلى ${testEmailTo}. تحقّق من صندوق الوارد (ومجلد الرسائل غير المرغوبة).` }); toast.success("تم إرسال الرسالة التجريبية."); }
+      else { setTestEmailResult({ ok: false, error: d.error || "فشل الإرسال." }); toast.error(d.error || "فشل الإرسال."); }
+    },
+    onError: (e: Error) => { setTestEmailResult({ ok: false, error: e.message }); toast.error(e.message); },
+  });
+
   const submit = () => {
     const body: any = { ...f };
     let gs;
@@ -397,7 +436,7 @@ function SettingsForm({ initial, onSave, saving }: { initial: any; onSave: (b: a
           <Field label="نسبة النجاح % (يشترط تجاوزها)">
             <Input type="number" min={0} max={100} value={f.passThreshold} onChange={(e) => set("passThreshold", Number(e.target.value))} dir="ltr" />
           </Field>
-          <Field label="مدة الاختبار بالدقائق (0 = بدون)">
+          <Field label="مدة الاختبار بالدقائق (0 = استخدم الافتراضي 15 للدرس و30 للشامل)">
             <Input type="number" min={0} value={f.examTimeLimitMin} onChange={(e) => set("examTimeLimitMin", Number(e.target.value))} dir="ltr" />
           </Field>
           <label className="flex items-center gap-2 sm:col-span-2">
@@ -415,22 +454,92 @@ function SettingsForm({ initial, onSave, saving }: { initial: any; onSave: (b: a
       </Card>
 
       <Card className="border-border">
-        <CardHeader className="pb-2"><CardTitle className="text-base text-primary">إعدادات البريد الإلكتروني (SMTP)</CardTitle></CardHeader>
+        <CardHeader className="pb-2">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <CardTitle className="text-base text-primary">إعدادات البريد الإلكتروني (SMTP)</CardTitle>
+            <Badge variant={liveReady ? "default" : "outline"} className={liveReady ? "bg-primary" : ""}>
+              {liveReady ? "جاهز للإرسال" : "غير مكتمل"}
+            </Badge>
+          </div>
+        </CardHeader>
         <CardContent className="space-y-3">
           <label className="flex items-center gap-2">
             <Checkbox checked={f.emailEnabled} onCheckedChange={(v) => set("emailEnabled", v === true)} />
-            <span className="text-sm">تفعيل إرسال البريد الفعلي (يتطلب إعدادات SMTP صحيحة)</span>
+            <span className="text-sm">تفعيل إرسال البريد الفعلي (يُفعّل تلقائيًا عند اكتمال الإعدادات ونجاح الاختبار)</span>
           </label>
           <div className="grid sm:grid-cols-2 gap-3">
-            <Field label="اسم المُرسِل"><Input value={f.emailFromName} onChange={(e) => set("emailFromName", e.target.value)} /></Field>
-            <Field label="بريد المُرسِل"><Input value={f.emailFromAddress} onChange={(e) => set("emailFromAddress", e.target.value)} dir="ltr" /></Field>
-            <Field label="خادم SMTP"><Input value={f.smtpHost} onChange={(e) => set("smtpHost", e.target.value)} dir="ltr" placeholder="smtp.example.com" /></Field>
-            <Field label="المنفذ"><Input type="number" value={f.smtpPort} onChange={(e) => set("smtpPort", Number(e.target.value))} dir="ltr" /></Field>
-            <Field label="المستخدم"><Input value={f.smtpUser} onChange={(e) => set("smtpUser", e.target.value)} dir="ltr" /></Field>
-            <Field label="كلمة المرور (اتركها فارغة للإبقاء)">
-              <Input type="password" value={f.smtpPass} onChange={(e) => set("smtpPass", e.target.value)} dir="ltr" placeholder={f.smtpPassSet ? "محفوظة" : "غير محددة"} />
+            <Field label="اسم المُرسِل"><Input value={f.emailFromName} onChange={(e) => set("emailFromName", e.target.value)} placeholder="أكاديمية الفقه المالكي" /></Field>
+            <Field label="بريد المُرسِل"><Input value={f.emailFromAddress} onChange={(e) => set("emailFromAddress", e.target.value)} dir="ltr" placeholder="noreply@example.com" /></Field>
+            <Field label="خادم SMTP"><Input value={f.smtpHost} onChange={(e) => set("smtpHost", e.target.value)} dir="ltr" placeholder="smtp.gmail.com" /></Field>
+            <Field label="المنفذ (587 أو 465)">
+              <Input type="number" value={f.smtpPort} onChange={(e) => set("smtpPort", Number(e.target.value))} dir="ltr" placeholder="587" />
+            </Field>
+            <Field label="المستخدم (البريد المُرسِل)"><Input value={f.smtpUser} onChange={(e) => set("smtpUser", e.target.value)} dir="ltr" placeholder="you@gmail.com" /></Field>
+            <Field label={`كلمة المرور${f.smtpPassSet ? " (محفوظة — اتركها فارغة للإبقاء)" : ""}`}>
+              <Input type="password" value={f.smtpPass} onChange={(e) => set("smtpPass", e.target.value)} dir="ltr" placeholder={f.smtpPassSet ? "••••••••" : "كلمة مرور التطبيق"} />
             </Field>
           </div>
+
+          {/* Test buttons row */}
+          <div className="grid sm:grid-cols-2 gap-3 pt-1">
+            <div className="space-y-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full gap-2"
+                onClick={() => { setTestSmtpResult(null); testSmtp.mutate(); }}
+                disabled={testSmtp.isPending || !liveReady}
+              >
+                {testSmtp.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <PlugZap className="w-4 h-4" />}
+                اختبار اتصال SMTP
+              </Button>
+              {testSmtpResult && (
+                <div className={`text-xs rounded-md p-2 ${testSmtpResult.ok ? "bg-primary/10 text-primary" : "bg-destructive/10 text-destructive"}`}>
+                  {testSmtpResult.ok ? testSmtpResult.message : testSmtpResult.error}
+                </div>
+              )}
+            </div>
+            <div className="space-y-2">
+              <div className="flex gap-2">
+                <Input
+                  type="email"
+                  value={testEmailTo}
+                  onChange={(e) => setTestEmailTo(e.target.value)}
+                  dir="ltr"
+                  placeholder="بريد للاختبار"
+                  className="text-sm"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="gap-2 shrink-0"
+                  onClick={() => { setTestEmailResult(null); testEmail.mutate(); }}
+                  disabled={testEmail.isPending || !testEmailTo.trim() || !liveReady}
+                >
+                  {testEmail.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                  إرسال تجريبي
+                </Button>
+              </div>
+              {testEmailResult && (
+                <div className={`text-xs rounded-md p-2 ${testEmailResult.ok ? "bg-primary/10 text-primary" : "bg-destructive/10 text-destructive"}`}>
+                  {testEmailResult.ok ? testEmailResult.message : testEmailResult.error}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Setup guide */}
+          <details className="rounded-lg border border-border bg-muted/30 p-3 text-sm">
+            <summary className="cursor-pointer font-medium text-primary">دليل إعداد البريد لمزوّدين شائعين</summary>
+            <div className="mt-3 space-y-2 text-xs text-muted-foreground leading-relaxed">
+              <p><strong className="text-foreground">Gmail:</strong> المضيف <code dir="ltr">smtp.gmail.com</code>، المنفذ 587. يجب تفعيل التحقق بخطوتين ثم إنشاء «كلمة مرور التطبيق» (App Password) من إعدادات حساب Google، واستخدامها هنا بدلًا من كلمة مرور حسابك. لا تعمل كلمة مرور الحساب العادية.</p>
+              <p><strong className="text-foreground">Outlook / Hotmail:</strong> المضيف <code dir="ltr">smtp-mail.outlook.com</code> أو <code dir="ltr">smtp.office365.com</code>، المنفذ 587.</p>
+              <p><strong className="text-foreground">Yahoo:</strong> المضيف <code dir="ltr">smtp.mail.yahoo.com</code>، المنفذ 587، ويتطلب «كلمة مرور التطبيق».</p>
+              <p><strong className="text-foreground">مزوّد خاص (Zoho/Mailgun/SendGrid):</strong> استخدم المضيف والمنفذ من لوحة تحكم المزوّد، وغالبًا المنفذ 587 مع TLS أو 465 مع SSL.</p>
+              <p className="pt-1"><strong className="text-foreground">ملاحظة أمنية:</strong> تُحفظ كلمة المرور في قاعدة بيانات الخادم فقط ولا تُعرض أبدًا في الواجهة. للإنتاج يُنصح بوضعها في متغير بيئة <code dir="ltr">SMTP_PASS</code>.</p>
+            </div>
+          </details>
+
           <Separator />
           <Field label="تغيير كلمة مرور الإدارة (اتركها فارغة للإبقاء)">
             <Input type="password" value={f.adminPassword} onChange={(e) => set("adminPassword", e.target.value)} dir="ltr" />

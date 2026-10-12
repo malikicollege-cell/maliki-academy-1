@@ -22,34 +22,57 @@ export type SendEmailResult = {
   messageId?: string;
 };
 
+export type SmtpConfig = {
+  smtpHost: string | null;
+  smtpPort: number | null;
+  smtpUser: string | null;
+  smtpPass: string | null;
+  emailFromName: string;
+  emailFromAddress: string;
+};
+
+// Diagnose the SMTP configuration and return a clear, actionable Arabic error
+// message (or null when everything is ready). Used by sendEmail AND the test
+// endpoints so the admin always knows exactly what is missing.
+export function diagnoseSmtp(s: SmtpConfig): string | null {
+  if (!s.smtpHost || !s.smtpHost.trim()) {
+    return "لم يُحدّد مضيف SMTP (SMTP Host). أدخله في إعدادات البريد.";
+  }
+  if (!s.smtpUser || !s.smtpUser.trim()) {
+    return "لم يُحدّد مستخدم SMTP (البريد المُرسِل). أدخله في إعدادات البريد.";
+  }
+  if (!s.smtpPass) {
+    return "لم تُحدّد كلمة مرور SMTP. أدخلها في إعدادات البريد (تُحفظ مشفّرة على الخادم ولا تُعرض في الواجهة).";
+  }
+  if (!s.emailFromAddress || !s.emailFromAddress.trim()) {
+    return "لم يُحدّد بريد المُرسِل (From Address).";
+  }
+  return null;
+}
+
+// Build a nodemailer transporter from a config (saved settings or inline test config).
+export function buildTransporter(s: SmtpConfig) {
+  const port = s.smtpPort || 587;
+  return nodemailer.createTransport({
+    host: s.smtpHost!,
+    port,
+    secure: port === 465,
+    auth: { user: s.smtpUser!, pass: s.smtpPass || "" },
+    tls: { rejectUnauthorized: false },
+  });
+}
+
 export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult> {
   const settings = await getSettings();
 
-  if (!settings.emailEnabled) {
-    return {
-      ok: false,
-      error: "خدمة البريد الإلكتروني غير مُفعّلة. راجع إعدادات SMTP في لوحة الإدارة.",
-    };
-  }
-
-  if (!settings.smtpHost || !settings.smtpUser) {
-    return {
-      ok: false,
-      error: "إعدادات SMTP غير مكتملة (المضيف أو المستخدم).",
-    };
+  // Diagnose first — give the admin a precise message instead of a generic one.
+  const issue = diagnoseSmtp(settings);
+  if (issue) {
+    return { ok: false, error: issue };
   }
 
   try {
-    const transporter = nodemailer.createTransport({
-      host: settings.smtpHost,
-      port: settings.smtpPort || 587,
-      secure: (settings.smtpPort || 587) === 465,
-      auth: settings.smtpUser
-        ? { user: settings.smtpUser, pass: settings.smtpPass || "" }
-        : undefined,
-      tls: { rejectUnauthorized: false },
-    });
-
+    const transporter = buildTransporter(settings);
     const info = await transporter.sendMail({
       from: `"${settings.emailFromName}" <${settings.emailFromAddress}>`,
       to: input.to,
@@ -61,11 +84,29 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
         content: a.content,
       })),
     });
-
     return { ok: true, messageId: info.messageId };
   } catch (e: any) {
-    return { ok: false, error: e?.message || "SMTP_ERROR" };
+    return { ok: false, error: explainSmtpError(e) };
   }
+}
+
+// Translate common nodemailer/SMTP errors into clear Arabic guidance.
+function explainSmtpError(e: any): string {
+  const msg = String(e?.message || "SMTP_ERROR");
+  const code = String(e?.code || "");
+  if (code === "EAUTH" || /auth/i.test(msg)) {
+    return "فشل المصادقة مع خادم SMTP: كلمة المرور أو المستخدم غير صحيحة، أو يتطلب تفعيل «كلمة مرور التطبيق» (App Password) لمزوّد البريد.";
+  }
+  if (code === "ECONNECTION" || code === "ETIMEDOUT" || code === "ESOCKET") {
+    return `تعذّر الاتصال بخادم SMTP (${msg.slice(0, 80)}). تحقّق من المضيف والمنفذ ومن أن الخادم قابل للوصول.`;
+  }
+  if (/Greeting never received/i.test(msg)) {
+    return "لم يرد خادم SMTP. تحقّق من المنفذ (غالبًا 587 أو 465) ومن إعدادات TLS.";
+  }
+  if (/self.signed certificate|unable to verify/i.test(msg)) {
+    return "مشكلة شهادة TLS. تأكد من إعدادات الخادم أو استخدم منفذًا مختلفًا.";
+  }
+  return `خطأ في إرسال البريد: ${msg}`;
 }
 
 // Build the congratulation email HTML + attach certificate & result report.

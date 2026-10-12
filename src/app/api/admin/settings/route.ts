@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
+import { diagnoseSmtp } from "@/lib/email";
 
 export async function GET() {
   try {
@@ -10,6 +11,8 @@ export async function GET() {
     return NextResponse.json({ error: "غير مصرح." }, { status: 401 });
   }
   const s = await getSettings();
+  // Compute a readiness flag so the admin UI can show a clear status badge.
+  const ready = !diagnoseSmtp(s);
   return NextResponse.json({
     settings: {
       courseTitle: s.courseTitle,
@@ -22,6 +25,7 @@ export async function GET() {
       showAnswersAfter: s.showAnswersAfter,
       examTimeLimitMin: s.examTimeLimitMin,
       emailEnabled: s.emailEnabled,
+      emailReady: ready,
       emailFromName: s.emailFromName,
       emailFromAddress: s.emailFromAddress,
       smtpHost: s.smtpHost || "",
@@ -58,6 +62,28 @@ export async function PUT(req: NextRequest) {
     const { createHash } = await import("crypto");
     data.adminPasswordHash = createHash("sha256").update(body.adminPassword).digest("hex");
   }
+
+  // Auto-enable email when the admin has filled all required SMTP fields,
+  // unless they explicitly turned it off. This removes the common failure
+  // mode where settings are complete but the toggle is still "off".
+  if (body.autoEnableEmail !== false) {
+    const current = await db.settings.findUnique({ where: { id: "singleton" } });
+    const merged: any = { ...current, ...data };
+    const ready = !diagnoseSmtp({
+      smtpHost: merged.smtpHost ?? null,
+      smtpPort: merged.smtpPort ?? null,
+      smtpUser: merged.smtpUser ?? null,
+      smtpPass: merged.smtpPass ?? null,
+      emailFromName: merged.emailFromName ?? "",
+      emailFromAddress: merged.emailFromAddress ?? "",
+    });
+    if (ready && !merged.emailEnabled) {
+      data.emailEnabled = true;
+    } else if (!ready && (body.emailEnabled === undefined)) {
+      // don't force-disable if user didn't touch it
+    }
+  }
+
   await db.settings.update({ where: { id: "singleton" }, data });
   return NextResponse.json({ ok: true });
 }
