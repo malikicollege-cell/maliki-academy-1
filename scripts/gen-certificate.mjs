@@ -5,12 +5,13 @@
  * template image using Playwright (Chromium) for correct Arabic shaping.
  *
  * Template: "Blue And Gold Minimalist Modern Appreciation Certificate (1).jpg"
- * (blue fill-marks removed; positions derived from those marks via pixel analysis).
  *
- * Fill positions (from the user's blue annotations, in order top→bottom):
- *   ~41% : اسم الطالب / ة   ← student NAME (4-part)
- *   ~47% : التقدير والنقاط   ← MARK (percentage) + GRADE (تقدير)
- *   ~79% : صدرت هذه الشهادة بتاريخ ← DATE
+ * Layout (from VLM analysis):
+ *   - "اسم الطالب / ة:" label + dashed line at ~46% → NAME goes ABOVE the line (~43%)
+ *   - "النتيجة والتقدير:" label + dashed line at ~50% → MARK+GRADE go ABOVE the line (~47%)
+ *   - "صدرت هذه الشهادة بتاريخ:" at ~80% → DATE goes AFTER the label on the same line
+ *
+ * The values sit ABOVE their dashed lines (not touching them) per the user's request.
  *
  * Usage:
  *   node gen-certificate.mjs <json-args>
@@ -30,11 +31,13 @@ const {
   bookTitle = "",
   templatePath = "/home/z/my-project/public/certificate-template.jpg",
   outPath = "/home/z/my-project/certificates/cert.pdf",
-  // Vertical positions as fraction of height — derived from blue marks
-  nameY = 0.405,
-  gradeY = 0.466,
-  dateY = 0.785,
-  fontSize = 44,
+  // Vertical positions as fraction of height.
+  // Name and mark sit ABOVE their dashed lines (which are at ~46% and ~50%),
+  // so the text baseline clears the line with a small gap.
+  nameY = 0.395,   // above the ~46% dashed line (gap ~5%)
+  gradeY = 0.435,  // above the ~50% dashed line (gap ~5%)
+  dateY = 0.802,   // on the "صدرت هذه الشهادة بتاريخ:" line
+  fontSize = 38,
 } = args;
 
 const buf = readFileSync(templatePath);
@@ -57,9 +60,9 @@ const html = `<!DOCTYPE html>
     background-size: 100% 100%;
     font-family: 'Cairo', 'Amiri', sans-serif;
   }
-  /* Each fill field is absolutely positioned on the line where the blue mark was.
-     Centered horizontally to sit on the blank fill area (which is in the center
-     of each line, after the right-aligned label). */
+  /* Name and mark fields: centered horizontally over the fill area (the
+     dashed line spans the center of the page after the right-aligned label).
+     Positioned ABOVE the dashed line so text does not touch it. */
   .field {
     position: absolute;
     text-align: center;
@@ -67,11 +70,10 @@ const html = `<!DOCTYPE html>
     font-weight: 700;
     direction: rtl;
     text-shadow: 0 1px 2px rgba(255,255,255,0.55);
-    line-height: 1.2;
-    /* span the center fill area; the labels are at the far right of each line */
-    left: 22%;
-    right: 22%;
-    width: 56%;
+    line-height: 1;
+    left: 24%;
+    right: 24%;
+    width: 52%;
   }
   .name {
     top: ${nameY * H}px;
@@ -81,17 +83,24 @@ const html = `<!DOCTYPE html>
   }
   .mark {
     top: ${gradeY * H}px;
-    font-size: ${Math.round(fontSize * 0.82)}px;
+    font-size: ${Math.round(fontSize * 0.8)}px;
     color: #7a5a12;
   }
   .pct { color: #1f5135; font-weight: 700; }
+  /* Date: on the same line as "صدرت هذه الشهادة بتاريخ:" — placed AFTER
+     the label. In RTL, the label is on the right; the date follows to its
+     left. We right-align with a large right offset to clear the label. */
   .date {
+    position: absolute;
     top: ${dateY * H}px;
-    font-size: ${Math.round(fontSize * 0.72)}px;
+    right: 700px;
+    text-align: right;
+    font-size: ${Math.round(fontSize * 0.7)}px;
     color: #3a3320;
-    left: 30%;
-    right: 30%;
-    width: 40%;
+    font-weight: 700;
+    direction: rtl;
+    text-shadow: 0 1px 2px rgba(255,255,255,0.55);
+    line-height: 1;
   }
 </style></head>
 <body>
@@ -100,7 +109,7 @@ const html = `<!DOCTYPE html>
     <div class="field mark">
       العلامة: <span class="pct">${percentage}%</span> &nbsp;—&nbsp; التقدير: ${escapeHtml(grade)}
     </div>
-    <div class="field date">${escapeHtml(dateText)}</div>
+    <div class="date">${escapeHtml(dateText)}</div>
   </div>
 </body></html>`;
 
