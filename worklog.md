@@ -175,3 +175,33 @@ Verification (agent-browser, full flow):
 
 Stage Summary:
 - Login no longer bounces back to the auth page. The "ابدأ التعلّم" button correctly becomes "لوحتي" after login and navigates to the dashboard.
+
+---
+Task ID: FIX-TIMER-AND-ANSWERS
+Agent: main (Z.ai Code)
+Task: Add countdown timer (15 min lesson / 30 min comprehensive) + fix answers being deleted on page refresh/auto-update.
+
+Root Causes:
+1. Answers lost: The `start` query was a useQuery doing a POST with default staleTime (30s). React Query could refetch it (on network reconnect, remount), re-POSTing to /api/quiz/start. More critically, answers were held only in React useState — any page refresh (HMR, browser reload, auto-refresh) destroyed them.
+2. No timer: Settings default examTimeLimitMin=0 (no limit), so the countdown never showed and never auto-submitted.
+
+Fix (src/components/platform/quiz-view.tsx — full rewrite):
+- Split into QuizView (loading wrapper) + QuizBody (stateful body with key={attempt.id]).
+- QuizBody's `answers` useState uses a LAZY INITIALIZER that reads from sessionStorage on first mount. Because QuizBody has key={attempt.id}, it mounts exactly once per attempt — surviving all parent re-renders, HMR, AND full page refreshes.
+- A useEffect persists answers to sessionStorage on every change (key: quiz-answers-<attemptId>). On submit success, the sessionStorage entry is cleared.
+- The `start` useQuery is now: staleTime=Infinity, gcTime=Infinity, refetchOnMount=false, refetchOnWindowFocus=false, refetchOnReconnect=false, retry=false → it runs exactly once and NEVER refetches.
+- Default time limits: 15 min for lesson quiz, 30 min for comprehensive (DEFAULT_LESSON_MIN / DEFAULT_COMP_MIN). Settings override only if examTimeLimitMin > 0.
+- Timer is server-authoritative: end = startedAt + timeLimit*60s. A ref (submitRef) avoids interval re-subscription. Auto-submit fires once when secondsLeft hits 0 (submittingRef guard prevents double-submit). Badge turns red + pulses in the last 60s.
+- A helper line under the progress bar tells the user: "المدة المحددة: X دقيقة. عند انتهاء الوقت يُسلّم تلقائيًا. تُحفظ إجاباتك أثناء الكتابة."
+
+Verification (agent-browser):
+- Lesson quiz: "المدة المحددة: 15 دقيقة" shown. ✅
+- Answered 3 questions → sessionStorage has 3 entries. ✅
+- PAGE REFRESH → answers restored: "3/15" still answered. ✅ (previously all lost)
+- Timer continues after refresh. ✅
+- Comprehensive quiz: "المدة المحددة: 30 دقيقة" shown. ✅
+- Lint clean.
+
+Stage Summary:
+- Countdown timer works (15 min lesson / 30 min comprehensive) with auto-submit on expiry.
+- Answers survive page refresh, HMR, and React re-renders via sessionStorage + key-remount pattern.

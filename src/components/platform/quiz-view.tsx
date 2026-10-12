@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, useNav } from "./nav";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -8,8 +8,6 @@ import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
-import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import {
   Loader2,
@@ -17,7 +15,6 @@ import {
   Send,
   AlertCircle,
   FileQuestion,
-  ChevronLeft,
   CheckCircle2,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -55,12 +52,48 @@ const TYPE_LABEL: Record<string, string> = {
   WRITTEN: "سؤال كتابي",
 };
 
+// Fixed time limits per exam type (minutes). Settings override only if > 0.
+const DEFAULT_LESSON_MIN = 15;
+const DEFAULT_COMP_MIN = 30;
+
+function answersKey(attemptId: string) {
+  return `quiz-answers-${attemptId}`;
+}
+
+function loadAnswers(attemptId: string): Record<string, string> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = sessionStorage.getItem(answersKey(attemptId));
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveAnswers(attemptId: string, ans: Record<string, string>) {
+  try {
+    sessionStorage.setItem(answersKey(attemptId), JSON.stringify(ans));
+  } catch {
+    /* ignore quota errors */
+  }
+}
+
+function clearAnswers(attemptId: string) {
+  try {
+    sessionStorage.removeItem(answersKey(attemptId));
+  } catch {
+    /* ignore */
+  }
+}
+
 export function QuizView({ lessonId, exam }: { lessonId?: string; exam?: string }) {
   const { go } = useNav();
-  const qc = useQueryClient();
-  const [answers, setAnswers] = useState<Record<string, string>>({});
-
   const isComprehensive = exam === "comprehensive";
+
+  // The start query is a POST (creates/resumes an attempt). It must NEVER
+  // refetch — a refetch would re-POST and could make the UI flicker or lose
+  // answers. staleTime/gcTime Infinity + all refetch flags off ensures it
+  // runs exactly once per mount.
   const start = useQuery({
     queryKey: ["quiz-start", lessonId || "comp"],
     queryFn: () =>
@@ -69,44 +102,13 @@ export function QuizView({ lessonId, exam }: { lessonId?: string; exam?: string 
         body: JSON.stringify(isComprehensive ? { examType: "COMPREHENSIVE" } : { lessonId }),
       }),
     enabled: !!(lessonId || isComprehensive),
+    staleTime: Infinity,
+    gcTime: Infinity,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false,
   });
-
-  const attempt = start.data?.attempt;
-  const questions = start.data?.questions ?? [];
-  const answeredCount = Object.values(answers).filter((v) => v && v.trim()).length;
-  const progressPct = questions.length ? (answeredCount / questions.length) * 100 : 0;
-
-  // Submit handler
-  const submit = useMutation({
-    mutationFn: () => {
-      if (!attempt) throw new Error("NO_ATTEMPT");
-      return api<SubmitResp>("/api/quiz/submit", {
-        method: "POST",
-        body: JSON.stringify({ attemptId: attempt.id, answers }),
-      });
-    },
-    onSuccess: async (d) => {
-      await qc.invalidateQueries({ queryKey: ["chapters"] });
-      go("result", { attempt: d.attempt.id });
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
-
-  // Timer
-  const timeLimit = attempt?.timeLimitMin || 0;
-  const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
-  useEffect(() => {
-    if (!timeLimit || !attempt) return;
-    const end = new Date(attempt.startedAt).getTime() + timeLimit * 60 * 1000;
-    const tick = () => {
-      const left = Math.max(0, Math.round((end - Date.now()) / 1000));
-      setSecondsLeft(left);
-      if (left <= 0) submit.mutate();
-    };
-    tick();
-    const t = setInterval(tick, 1000);
-    return () => clearInterval(t);
-  }, [timeLimit, attempt, submit]);
 
   if (!lessonId && !isComprehensive) {
     return (
@@ -134,6 +136,106 @@ export function QuizView({ lessonId, exam }: { lessonId?: string; exam?: string 
     );
   }
 
+  const attempt = start.data.attempt;
+  const questions = start.data.questions;
+
+  // Determine the effective time limit: settings override (>0) else default.
+  const settingsLimit = attempt.timeLimitMin || 0;
+  const timeLimit = settingsLimit > 0
+    ? settingsLimit
+    : isComprehensive
+      ? DEFAULT_COMP_MIN
+      : DEFAULT_LESSON_MIN;
+
+  // key={attempt.id} ensures QuizBody remounts (with a fresh lazy state init
+  // reading from sessionStorage) only when the attempt actually changes —
+  // never on parent re-renders. This is what prevents answers from
+  // disappearing when the screen refreshes or React re-renders.
+  return (
+    <QuizBody
+      key={attempt.id}
+      attempt={attempt}
+      questions={questions}
+      timeLimit={timeLimit}
+      isComprehensive={isComprehensive}
+    />
+  );
+}
+
+type Attempt = StartResp["attempt"];
+
+function QuizBody({
+  attempt,
+  questions,
+  timeLimit,
+  isComprehensive,
+}: {
+  attempt: Attempt;
+  questions: Q[];
+  timeLimit: number;
+  isComprehensive: boolean;
+}) {
+  const { go } = useNav();
+  const qc = useQueryClient();
+
+  // Lazy initializer: read any saved answers from sessionStorage on first
+  // mount. Because QuizBody has key={attempt.id}, this runs exactly once per
+  // attempt — surviving React re-renders AND full page refreshes.
+  const [answers, setAnswers] = useState<Record<string, string>>(() =>
+    loadAnswers(attempt.id)
+  );
+  const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
+  const submittingRef = useRef(false);
+
+  const answeredCount = Object.values(answers).filter((v) => v && v.trim()).length;
+  const progressPct = questions.length ? (answeredCount / questions.length) * 100 : 0;
+
+  // Persist answers to sessionStorage whenever they change.
+  useEffect(() => {
+    saveAnswers(attempt.id, answers);
+  }, [answers, attempt.id]);
+
+  const submit = useMutation({
+    mutationFn: () =>
+      api<SubmitResp>("/api/quiz/submit", {
+        method: "POST",
+        body: JSON.stringify({ attemptId: attempt.id, answers }),
+      }),
+    onSuccess: async (d) => {
+      clearAnswers(attempt.id);
+      await qc.invalidateQueries({ queryKey: ["chapters"] });
+      go("result", { attempt: d.attempt.id });
+    },
+    onError: (e: Error) => {
+      submittingRef.current = false;
+      toast.error(e.message);
+    },
+  });
+
+  // Keep a ref to the latest submit so the timer interval doesn't re-subscribe.
+  const submitRef = useRef(submit);
+  useEffect(() => {
+    submitRef.current = submit;
+  }, [submit]);
+
+  // Countdown timer — server-authoritative start time.
+  useEffect(() => {
+    if (!timeLimit) return;
+    const end = new Date(attempt.startedAt).getTime() + timeLimit * 60 * 1000;
+    const tick = () => {
+      const left = Math.max(0, Math.round((end - Date.now()) / 1000));
+      setSecondsLeft(left);
+      if (left <= 0 && !submittingRef.current) {
+        submittingRef.current = true;
+        toast.info("انتهى الوقت المحدد للاختبار. جارٍ التسليم التلقائي.");
+        submitRef.current.mutate();
+      }
+    };
+    tick();
+    const t = setInterval(tick, 1000);
+    return () => clearInterval(t);
+  }, [timeLimit, attempt.startedAt]);
+
   if (submit.isPending) {
     return (
       <div className="container mx-auto px-4 py-20">
@@ -151,6 +253,8 @@ export function QuizView({ lessonId, exam }: { lessonId?: string; exam?: string 
     );
   }
 
+  const lowTime = secondsLeft !== null && secondsLeft <= 60;
+
   return (
     <div className="container mx-auto px-4 py-6 max-w-3xl">
       {/* Header */}
@@ -167,14 +271,25 @@ export function QuizView({ lessonId, exam }: { lessonId?: string; exam?: string 
               {answeredCount} / {questions.length} مُجاب
             </Badge>
             {secondsLeft !== null && (
-              <Badge variant="outline" className="text-xs gap-1">
+              <Badge
+                variant={lowTime ? "destructive" : "outline"}
+                className={`text-xs gap-1 font-mono tabular-nums ${lowTime ? "animate-pulse" : ""}`}
+              >
                 <Clock className="w-3 h-3" />
                 {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, "0")}
               </Badge>
             )}
           </div>
         </div>
-        <Progress value={progressPct} className="mt-2 h-1.5" />
+        <div className="mt-2 h-1.5 rounded-full bg-muted overflow-hidden">
+          <div
+            className="h-full bg-primary transition-all duration-300"
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
+        <p className="text-[11px] text-muted-foreground mt-1">
+          المدة المحددة: {timeLimit} دقيقة. عند انتهاء الوقت يُسلّم الاختبار تلقائيًا. تُحفظ إجاباتك أثناء الكتابة.
+        </p>
       </div>
 
       {/* Questions */}
@@ -208,6 +323,7 @@ export function QuizView({ lessonId, exam }: { lessonId?: string; exam?: string 
                   const ok = confirm("لم تُجب على جميع الأسئلة. هل تريد التسليم الآن؟");
                   if (!ok) return;
                 }
+                submittingRef.current = true;
                 submit.mutate();
               }}
             >
@@ -305,5 +421,3 @@ function QuestionCard({
     </Card>
   );
 }
-
-void useMemo;
