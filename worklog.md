@@ -317,3 +317,31 @@ Verification:
 
 Stage Summary:
 - Certificate template replaced with the user's new template. Name, percentage (العلامة), grade (التقدير), and date are all placed in their designated template positions without overlapping existing labels. Full download flow verified end-to-end.
+
+---
+Task ID: CERT-BLUE-POSITIONS + DASHBOARD-DOWNLOAD
+Agent: main (Z.ai Code)
+Task: Place name/grade/mark/date in blue-marked positions on new template + show download button on student dashboard when >50%.
+
+Work Log:
+- User uploaded annotated certificate (Blue And Gold Minimalist Modern Appؤreciation Certificate (1).jpg) with blue marks at fill positions.
+- Pixel analysis found 4 blue clusters (strict threshold 1352px, wide 120506px) at y≈41% (name), y≈47% (mark+grade), y≈79% (date). VLM confirmed: name line, "التقدير والنقاط" line, date line.
+- Cleaned the template: detected blue pixels (B-dominant), replaced each with the median background color of its column. Two passes + final sweep. VLM confirmed no blue marks remain.
+- Copied cleaned template to public/certificate-template.jpg.
+- Rewrote scripts/gen-certificate.mjs for the new template:
+  - Fields centered horizontally (left:22%, right:22%) on the fill area.
+  - Name: top=40.5%, fontSize 44px, dark green.
+  - Mark+grade: top=46.6%, "العلامة: X% — التقدير: Y", gold/brown.
+  - Date: top=78.5%, narrower (left:30%, right:30%), dark brown.
+- src/app/api/chapters/route.ts: when student passed comprehensive, fetch their latest certificate (id+serial) and return it in the response so the dashboard can render a download button.
+- src/components/platform/dashboard-view.tsx: redesigned the "مبروك! اجتزت الاختبار الشامل" card to show best percentage, certificate serial, and a prominent gold "تحميل الشهادة (PDF)" download button linking to /api/certificate/[id]/download.
+- Added Download icon import.
+
+Verification:
+- Standalone cert gen: name "محمد عبد الله أحمد العتيبي" / 87% / "جيد جدًا" → VLM confirmed name & mark on fill lines, no overlaps with labels; pdftotext confirmed all 4 fields present.
+- Full flow: register "عبدالرحمن بن محمد بن أحمد القحطاني" → comprehensive 58.3% → passed → chapters API returns {passed:true, certId, serial} → dashboard renders "مبروك! اجتزت الاختبار الشامل" + "أفضل نتيجة: 58.3%" + "رقم الشهادة" + link "تحميل الشهادة (PDF)" → download HTTP 200 (562KB PDF) → pdftotext shows name + "العلامة: 58.3% — التقدير: مقبول" + "صدرت بتاريخ: 2026/10/12 م".
+- Lint clean.
+
+Stage Summary:
+- Certificate template = user's new template (blue marks removed). Name, mark (العلامة), grade (التقدير), and date are placed in the blue-marked positions in order.
+- Student dashboard shows a prominent "تحميل الشهادة (PDF)" button when the student passed the comprehensive exam (>50%).

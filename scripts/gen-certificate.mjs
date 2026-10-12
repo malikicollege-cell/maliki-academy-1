@@ -5,15 +5,15 @@
  * template image using Playwright (Chromium) for correct Arabic shaping.
  *
  * Template: "Blue And Gold Minimalist Modern Appreciation Certificate (1).jpg"
- * Layout (analyzed via VLM):
- *   - ~42% from top: "اسم الطالب / ة" + blank line  → student NAME
- *   - ~49% from top: "التخصص والقسم" + blank line   → MARK + GRADE (repurposed)
- *   - ~81% from top: "صَدَرَتْ هَذِه الشَّهادَة بِتارِيخ:"      → DATE (after label)
+ * (blue fill-marks removed; positions derived from those marks via pixel analysis).
+ *
+ * Fill positions (from the user's blue annotations, in order top→bottom):
+ *   ~41% : اسم الطالب / ة   ← student NAME (4-part)
+ *   ~47% : التقدير والنقاط   ← MARK (percentage) + GRADE (تقدير)
+ *   ~79% : صدرت هذه الشهادة بتاريخ ← DATE
  *
  * Usage:
  *   node gen-certificate.mjs <json-args>
- *   { fullName, percentage, grade, dateText, serial, courseTitle, bookTitle,
- *     templatePath, outPath, nameY, gradeY, dateY, fontSize }
  */
 import { chromium } from "playwright";
 import { readFileSync } from "node:fs";
@@ -30,14 +30,13 @@ const {
   bookTitle = "",
   templatePath = "/home/z/my-project/public/certificate-template.jpg",
   outPath = "/home/z/my-project/certificates/cert.pdf",
-  // Vertical positions as fraction of height (0=top, 1=bottom)
-  nameY = 0.418,
-  gradeY = 0.488,
-  dateY = 0.808,
-  fontSize = 42,
+  // Vertical positions as fraction of height — derived from blue marks
+  nameY = 0.405,
+  gradeY = 0.466,
+  dateY = 0.785,
+  fontSize = 44,
 } = args;
 
-// Read template as base64 to embed (avoids file:// CORS issues)
 const buf = readFileSync(templatePath);
 const b64 = buf.toString("base64");
 const dataUri = `data:image/jpeg;base64,${b64}`;
@@ -58,42 +57,41 @@ const html = `<!DOCTYPE html>
     background-size: 100% 100%;
     font-family: 'Cairo', 'Amiri', sans-serif;
   }
-  /* Each fill field is positioned absolutely on the blank line area.
-     In RTL the labels sit on the right; the blank line extends leftward.
-     We place the value right-aligned with a right-offset that clears each
-     label, so the value appears just after the label (to its left in RTL). */
+  /* Each fill field is absolutely positioned on the line where the blue mark was.
+     Centered horizontally to sit on the blank fill area (which is in the center
+     of each line, after the right-aligned label). */
   .field {
     position: absolute;
-    left: 90px;
-    text-align: right;
+    text-align: center;
     color: #143a22;
     font-weight: 700;
     direction: rtl;
-    text-shadow: 0 1px 2px rgba(255,255,255,0.5);
+    text-shadow: 0 1px 2px rgba(255,255,255,0.55);
     line-height: 1.2;
+    /* span the center fill area; the labels are at the far right of each line */
+    left: 22%;
+    right: 22%;
+    width: 56%;
   }
-  /* Name line: label "اسم الطالب / ة" ~280px wide → clear with right:320 */
   .name {
     top: ${nameY * H}px;
-    right: 330px;
     font-size: ${fontSize}px;
     color: #0f3a22;
     letter-spacing: 0.5px;
   }
-  /* Mark+grade line: label "التخصص والقسم" ~200px → clear with right:250 */
   .mark {
     top: ${gradeY * H}px;
-    right: 250px;
     font-size: ${Math.round(fontSize * 0.82)}px;
     color: #7a5a12;
   }
   .pct { color: #1f5135; font-weight: 700; }
-  /* Date line: label "صَدَرَتْ هَذِه الشَّهادَة بِتارِيخ:" ~650px → clear with right:740 */
   .date {
     top: ${dateY * H}px;
-    right: 740px;
     font-size: ${Math.round(fontSize * 0.72)}px;
     color: #3a3320;
+    left: 30%;
+    right: 30%;
+    width: 40%;
   }
 </style></head>
 <body>

@@ -23,6 +23,7 @@ export async function GET() {
   // Attach progress + best attempt per lesson if logged in
   let progressMap: Record<string, { completed: boolean; bestPct: number; attempts: number }> = {};
   let comprehensive: { attempts: number; bestPct: number; passed: boolean } | null = null;
+  let certificate: { id: string; serial: string } | null = null;
 
   if (student) {
     const prog = await db.lessonProgress.findMany({
@@ -53,12 +54,22 @@ export async function GET() {
         passed: comp.some((a) => a.passed),
       };
     }
+    // If the student passed the comprehensive exam, fetch their certificate so
+    // the dashboard can show a "download certificate" button.
+    if (comprehensive?.passed) {
+      certificate = await db.certificate.findFirst({
+        where: { studentId: student.id },
+        orderBy: { issuedAt: "desc" },
+        select: { id: true, serial: true },
+      });
+    }
   }
 
   return NextResponse.json({
     chapters,
     progress: progressMap,
     comprehensive,
+    certificate,
     loggedIn: !!student,
   });
 }

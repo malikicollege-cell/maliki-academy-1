@@ -16,6 +16,7 @@ import {
   Trophy,
   BookOpen,
   ChevronLeft,
+  Download,
   Loader2,
 } from "lucide-react";
 
@@ -26,6 +27,7 @@ type ChaptersResp = {
   }[];
   progress: Record<string, { completed: boolean; bestPct: number; attempts: number }>;
   comprehensive: { attempts: number; bestPct: number; passed: boolean } | null;
+  certificate: { id: string; serial: string } | null;
   loggedIn: boolean;
 };
 
@@ -114,17 +116,36 @@ export function DashboardView() {
         />
       </section>
 
-      {/* Comprehensive CTA */}
+      {/* Comprehensive CTA + Certificate download */}
       {data?.comprehensive?.passed ? (
-        <Card className="mt-6 border-accent/50 bg-accent/5">
-          <CardContent className="p-5 flex items-center gap-4">
-            <Award className="w-10 h-10 text-accent shrink-0" />
-            <div className="flex-1">
-              <div className="font-bold text-primary">مبروك! اجتزت الاختبار الشامل</div>
-              <div className="text-sm text-muted-foreground flex items-center gap-1.5 mt-0.5">
-                <Mail className="w-4 h-4" /> تم إرسال الشهادة وتقرير النتيجة إلى بريدك الإلكتروني.
+        <Card className="mt-6 border-accent/50 bg-gradient-to-bl from-accent/10 to-accent/5 overflow-hidden">
+          <CardContent className="p-0">
+            <div className="p-5 flex flex-col sm:flex-row items-start gap-4">
+              <div className="grid place-items-center w-12 h-12 rounded-2xl bg-accent text-accent-foreground shrink-0 shadow-md">
+                <Award className="w-7 h-7" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="font-bold text-primary text-lg flex items-center gap-2" style={{ fontFamily: "var(--font-amiri), serif" }}>
+                  مبروك! اجتزت الاختبار الشامل
+                </div>
+                <div className="text-sm text-muted-foreground mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span>أفضل نتيجة: <strong className="text-primary">{data.comprehensive!.bestPct}%</strong></span>
+                  <span className="flex items-center gap-1"><Mail className="w-4 h-4" /> أُرسلت الشهادة إلى بريدك</span>
+                  {data.certificate && (
+                    <span>رقم الشهادة: <strong className="text-foreground font-mono text-xs" dir="ltr">{data.certificate.serial}</strong></span>
+                  )}
+                </div>
               </div>
             </div>
+            {data.certificate && (
+              <div className="border-t border-accent/20 bg-background/40 px-5 py-3 flex justify-end">
+                <Button size="lg" className="bg-accent text-accent-foreground hover:bg-accent/90 gap-2" asChild>
+                  <a href={`/api/certificate/${data.certificate.id}/download`} target="_blank" rel="noreferrer">
+                    <Download className="w-5 h-5" /> تحميل الشهادة (PDF)
+                  </a>
+                </Button>
+              </div>
+            )}
           </CardContent>
         </Card>
       ) : null}
