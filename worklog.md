@@ -290,3 +290,30 @@ Verification:
 
 Stage Summary:
 - Student who passes the comprehensive exam (>50%) sees a prominent gold "تحميل الشهادة (PDF)" button on the result page. The certificate PDF contains their full 4-part name, percentage, and grade. A preview of these details is shown on the result page itself before download.
+
+---
+Task ID: REPLACE-CERTIFICATE-TEMPLATE
+Agent: main (Z.ai Code)
+Task: Replace certificate template with user's new template (Blue And Gold Minimalist Modern Appreciation Certificate (1).jpg) and ensure name/percentage/grade/date are in designated places.
+
+Work Log:
+- Analyzed new template via VLM: 2000×1414 landscape. Layout:
+  - ~42% from top: "اسم الطالب / ة" + blank line → student NAME
+  - ~49% from top: "التخصص والقسم" + blank line → repurposed for MARK + GRADE
+  - ~81% from top: "صَدَرَتْ هَذِه الشَّهادَة بِتارِيخ:" → DATE (after label)
+- Copied new template to public/certificate-template.jpg (replaced old one).
+- Rewrote scripts/gen-certificate.mjs for the new template:
+  - Name: absolute position, top=41.8%, right=330px (clears "اسم الطالب / ة" label), right-aligned, fontSize 42px.
+  - Mark+grade: top=48.8%, right=250px (clears "التخصص والقسم" label), format "العلامة: X% — التقدير: Y".
+  - Date: top=80.8%, right=740px (clears "صَدَرَتْ هَذِه الشَّهادَة بِتارِيخ:" label).
+  - All fields use RTL, Cairo/Amiri fonts, text-shadow for legibility.
+  - Colors: name in dark green (#0f3a22), mark in gold (#7a5a12), percentage in green (#1f5135), date in dark brown.
+
+Verification:
+- Standalone test: generated PDF with name "محمد عبد الله أحمد العتيبي", 87%, "جيد جدًا", date. VLM confirmed: name on correct line without overlap, percentage+grade on middle line without overlap, date clear of label, no overlaps, Arabic rendered correctly. ✅
+- pdftotext confirmed: name + "العلامة: 87% التقدير: جيد جدًا" + date. ✅
+- Full flow: register "فاطمة بنت محمد بن عبدالله العتيبي" → comprehensive exam 58.3% → passed → cert issued → download HTTP 200 (1.1MB PDF) → pdftotext shows name + "العلامة: 58.3% — التقدير: مقبول" + "صدرت بتاريخ: 2026/10/12 م". ✅
+- Lint clean.
+
+Stage Summary:
+- Certificate template replaced with the user's new template. Name, percentage (العلامة), grade (التقدير), and date are all placed in their designated template positions without overlapping existing labels. Full download flow verified end-to-end.
