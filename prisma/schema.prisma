@@ -54,6 +54,7 @@ model Lesson {
 
   progress  LessonProgress[]
   questions Question[]
+  attempts  QuizAttempt[]
 }
 
 model LessonProgress {
@@ -116,6 +117,7 @@ model QuizAttempt {
   studentId    String
   student      Student        @relation(fields: [studentId], references: [id], onDelete: Cascade)
   lessonId     String?
+  lesson       Lesson?        @relation(fields: [lessonId], references: [id], onDelete: SetNull)
   examType     ExamType       @default(LESSON)
   status       AttemptStatus  @default(IN_PROGRESS)
   score        Float          @default(0)
