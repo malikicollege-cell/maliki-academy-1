@@ -9,9 +9,58 @@ import path from "path";
 
 const execAsync = promisify(exec);
 
-// Analyze an uploaded PDF: extract text, then use the LLM to propose a course
-// structure (chapters + lessons). Returns the proposed structure for admin
-// review before final generation.
+// Extract text from a PDF. Tries pdftotext first; if the result is too short
+// (scanned PDF), falls back to rendering pages as images and using the VLM
+// (vision model) to read them.
+async function extractPdfText(filePath: string): Promise<{ text: string; method: string }> {
+  // 1. Try pdftotext
+  try {
+    const { stdout } = await execAsync(`pdftotext "${filePath}" - 2>/dev/null`);
+    const cleaned = stdout.replace(/\s+/g, " ").trim();
+    if (cleaned.length > 2000) {
+      return { text: cleaned.slice(0, 50000), method: "pdftotext" };
+    }
+  } catch { /* ignore */ }
+
+  // 2. Fallback: render first pages as images and use VLM (vision) to read them.
+  // This handles scanned PDFs (like the الشرح الصغير book).
+  try {
+    const tmpDir = path.join(process.cwd(), "uploads", "tmp-pages");
+    await fs.mkdir(tmpDir, { recursive: true });
+    // Render first 8 pages as PNG at low DPI (faster)
+    await execAsync(`pdftoppm -png -r 100 -f 1 -l 8 "${filePath}" "${tmpDir}/page" 2>/dev/null`);
+    const files = (await fs.readdir(tmpDir)).filter((f) => f.endsWith(".png")).sort();
+    if (!files.length) return { text: "", method: "none" };
+
+    const zai = await ZAI.create();
+    let combined = "";
+    for (const f of files.slice(0, 6)) {
+      const imgPath = path.join(tmpDir, f);
+      const buf = await fs.readFile(imgPath);
+      const b64 = buf.toString("base64");
+      const dataUri = `data:image/png;base64,${b64}`;
+      const res = await zai.chat.completions.createVision({
+        messages: [{
+          role: "user",
+          content: [
+            { type: "text", text: "استخرج كل النص العربي الظاهر في هذه الصفحة من الكتاب بدقة، مع الحفاظ على الترتيب والعناوين. أعد النص فقط دون تعليق." },
+            { type: "image_url", image_url: { url: dataUri } },
+          ],
+        }],
+        thinking: { type: "disabled" },
+      });
+      const pageText = res.choices?.[0]?.message?.content || "";
+      combined += pageText + "\n\n";
+      await fs.unlink(imgPath).catch(() => {});
+    }
+    // cleanup
+    await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+    return { text: combined.slice(0, 50000), method: "vision-ocr" };
+  } catch (e) {
+    return { text: "", method: "none" };
+  }
+}
+
 export async function POST(req: NextRequest) {
   try { await requireAdmin(); } catch { return NextResponse.json({ error: "غير مصرح." }, { status: 401 }); }
   const body = await req.json().catch(() => ({}));
@@ -20,35 +69,30 @@ export async function POST(req: NextRequest) {
   };
   if (!filePath || !title) return NextResponse.json({ error: "الملف والعنوان مطلوبان." }, { status: 400 });
 
-  // 1. Extract text from PDF (try pdftotext first, fallback to empty)
-  let extractedText = "";
-  try {
-    const { stdout } = await execAsync(`pdftotext "${filePath}" - 2>/dev/null | head -c 8000`);
-    extractedText = stdout;
-  } catch { /* scanned PDF or no tool */ }
+  // 1. Extract text from PDF (pdftotext OR vision-OCR for scanned PDFs)
+  const { text: extractedText, method: extractMethod } = await extractPdfText(filePath);
 
   // 2. Create the course
   const course = await db.course.create({ data: {
     title, subtitle: subtitle || teacher || null,
     bookTitle: bookTitle || title, bookAuthor: teacher || null,
-    description: `مادة جديدة: ${title}${teacher ? ` — مدرسها: ${teacher}` : ""}`,
+    description: `مادة: ${title}${teacher ? ` — مدرسها: ${teacher}` : ""}`,
     order: (await db.course.count()) + 1, published: true,
     templatePath: "certificate-template.jpg",
   }});
 
-  // 3. Ask LLM for a course structure (chapters + lessons) based on the
-  //    extracted text (or a generic Maliki-style structure if extraction failed)
+  // 3. Ask LLM for a course structure based on the extracted text
   const zai = await ZAI.create();
   const context = extractedText
-    ? `نص مستخرج من بداية الكتاب:\n${extractedText.slice(0, 5000)}`
-    : `لا يتوفر نص مستخرج (قد يكون الكتاب ممسوحًا ضوئيًا). استنتج بنية مناسبة لمادة «${title}».`;
+    ? `نص مستخرج من الكتاب (قد يحتوي على أخطاء OCR):\n${extractedText.slice(0, 12000)}`
+    : `لم يُستخرج نص من الكتاب. استنتج بنية تعليمية مناسبة لمادة «${title}».`;
 
-  const structPrompt = `أنت خبير في هندسة المناهج التعليمية. حلّل ما يلي واقترح بنية لمادة تعليمية بعنوان «${title}»${teacher ? ` للشيخ/المدرس ${teacher}` : ""}.
+  const structPrompt = `أنت خبير في هندسة المناهج التعليمية. حلّل النص التالي واقترح بنية لمادة تعليمية بعنوان «${title}»${teacher ? ` للشيخ/المدرس ${teacher}` : ""}.
 
 ${context}
 
-اقترح 4-6 أبواب، لكل باب درس واحد. أعطِ النتيجة JSON صالحًا فقط بالشكل:
-{"chapters":[{"title":"اسم الباب","lessonTitle":"عنوان الدرس"}]}
+اقترح 4-6 أبواب مستمدة من محتوى الكتاب الفعلي، لكل باب درس واحد. أعطِ JSON صالحًا فقط بالشكل:
+{"chapters":[{"title":"اسم الباب المستمد من الكتاب","lessonTitle":"عنوان الدرس"}]}
 
 JSON فقط دون شرح.`;
 
@@ -62,34 +106,38 @@ JSON فقط دون شرح.`;
   if (structMatch) {
     try { chapters = JSON.parse(structMatch[0]).chapters || []; } catch { /* ignore */ }
   }
-  // Fallback generic structure
   if (!chapters.length) {
     chapters = [
-      { title: "الباب الأول: المقدمات", lessonTitle: "المقدمات والتعريفات" },
-      { title: "الباب الثاني: الأحكام", lessonTitle: "الأحكام وأدلتها" },
+      { title: "الباب الأول: المقدمات والتعريفات", lessonTitle: "المقدمات والتعريفات الأساسية" },
+      { title: "الباب الثاني: الأحكام وأدلتها", lessonTitle: "الأحكام وأدلتها" },
       { title: "الباب الثالث: الشروط والأركان", lessonTitle: "الشروط والأركان" },
       { title: "الباب الرابع: المسائل والفروع", lessonTitle: "المسائل والفروع الفقهية" },
     ];
   }
 
   if (!generate) {
-    // Just return the proposed structure for admin review
-    return NextResponse.json({ ok: true, courseId: course.id, chapters, extractedTextLength: extractedText.length });
+    return NextResponse.json({ ok: true, courseId: course.id, chapters, extractedTextLength: extractedText.length, extractMethod });
   }
 
-  // 4. Generate full content: for each chapter, create chapter + lesson + 20 questions
+  // 4. Generate full content for each chapter, using the extracted text as
+  //    reference material so the lessons reflect the book's actual content.
   for (let i = 0; i < chapters.length; i++) {
     const ch = chapters[i];
     const chapter = await db.chapter.create({ data: { courseId: course.id, title: ch.title, order: i + 1 } });
 
-    const lessonPrompt = `أنت خبير في الفقه المالكي وفي هندسة المناهج. أنشئ محتوى تعليميًا تفصيليًا لدرس بعنوان «${ch.lessonTitle}» من باب «${ch.title}» في مادة «${title}»${teacher ? ` للشيخ ${teacher}` : ""}.
+    // Find the most relevant portion of the extracted text for this chapter
+    const chapterText = extractRelevantSection(extractedText, ch.title, ch.lessonTitle, 6000);
+
+    const lessonPrompt = `أنت خبير في الفقه المالكي وفي هندسة المناهج التعليمية. أنشئ محتوى تعليميًا تفصيليًا لدرس بعنوان «${ch.lessonTitle}» من باب «${ch.title}» في مادة «${title}»${teacher ? ` للشيخ ${teacher}` : ""}.
+
+${chapterText ? `مرجع من الكتاب:\n${chapterText}\n\nاستند إلى هذا المرجع في كتابة الشرح، مع تصحيح أخطاء الاستخراج إن وُجدت.` : "استنتج المحتوى المناسب وفق منهج الفقه المالكي."}
 
 أعطِ JSON صالحًا فقط بالشكل:
 {
   "title": "${ch.lessonTitle}",
   "objectives": ["...", "..."],
   "intro": "...",
-  "content": "...",  // 1500+ كلمة Markdown مع ## و ### وجداول
+  "content": "...",  // 1500+ كلمة Markdown مع ## و ### وجداول وقوائم
   "terms": [{"term":"...","definition":"..."}],
   "summary": "...",
   "reference": "${ch.title} — ${bookTitle || title}",
@@ -99,7 +147,7 @@ JSON فقط دون شرح.`;
   ]
 }
 
-يجب 20 سؤالًا: 10 MCQ + 10 TRUE_FALSE. JSON فقط.`;
+يجب 20 سؤالًا: 10 MCQ + 10 TRUE_FALSE. استند إلى محتوى الكتاب الفعلي. JSON فقط.`;
 
     const lRes = await zai.chat.completions.create({
       messages: [{ role: "system", content: "أنت مساعد يُرجع JSON صالحًا فقط." }, { role: "user", content: lessonPrompt }],
@@ -133,8 +181,12 @@ JSON فقط دون شرح.`;
     }
   }
 
-  // 5. Generate 40 comprehensive questions
-  const compPrompt = `أنشئ 40 سؤالًا شاملًا (20 MCQ + 20 TRUE_FALSE) لمادة «${title}». JSON فقط: {"questions":[{"type":"MCQ","prompt":"...","options":["أ","ب","ج","د"],"correctAnswer":"...","explanation":"...","reference":"..."}]}`;
+  // 5. Generate 40 comprehensive questions based on the extracted text
+  const compPrompt = `أنشئ 40 سؤالًا شاملًا (20 MCQ + 20 TRUE_FALSE) لمادة «${title}»${teacher ? ` للشيخ ${teacher}` : ""}.
+
+${extractedText ? `مرجع من الكتاب:\n${extractedText.slice(0, 8000)}` : ""}
+
+JSON فقط: {"questions":[{"type":"MCQ","prompt":"...","options":["أ","ب","ج","د"],"correctAnswer":"...","explanation":"...","reference":"..."}]}`;
   const cRes = await zai.chat.completions.create({
     messages: [{ role: "system", content: "أنت مساعد يُرجع JSON صالحًا فقط." }, { role: "user", content: compPrompt }],
     temperature: 0.4,
@@ -162,5 +214,21 @@ JSON فقط دون شرح.`;
     lessons: await db.lesson.count({ where: { courseId: course.id } }),
     questions: await db.question.count({ where: { courseId: course.id } }),
   };
-  return NextResponse.json({ ok: true, course, chapters, counts });
+  return NextResponse.json({ ok: true, course, chapters, counts, extractMethod, extractedTextLength: extractedText.length });
+}
+
+// Extract the portion of the book text most relevant to a chapter title.
+function extractRelevantSection(text: string, chapterTitle: string, lessonTitle: string, maxLen: number): string {
+  if (!text) return "";
+  // Try to find the chapter title in the text
+  const titleClean = chapterTitle.replace(/[«»]/g, "").trim();
+  const idx = text.indexOf(titleClean);
+  if (idx >= 0) {
+    return text.slice(idx, idx + maxLen);
+  }
+  // Fallback: split text into chunks and return a rotating chunk
+  const chunkSize = Math.min(maxLen, Math.floor(text.length / 6) || maxLen);
+  const hash = (chapterTitle + lessonTitle).length % 6;
+  const start = Math.min(hash * chunkSize, Math.max(0, text.length - chunkSize));
+  return text.slice(start, start + chunkSize);
 }

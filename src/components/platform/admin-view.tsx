@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { ShieldCheck, Users, Award, Settings as SettingsIcon, Loader2, Download, RefreshCw, Send, CheckCircle2, BookOpen, Sparkles, Mail } from "lucide-react";
+import { ShieldCheck, Users, Award, Settings as SettingsIcon, Loader2, Download, RefreshCw, Send, CheckCircle2, BookOpen, Sparkles, Mail, XCircle } from "lucide-react";
 
 export function AdminView() {
   const [authed, setAuthed] = useState(false);
@@ -205,8 +205,10 @@ function CoursesTab() {
 
 function CourseRow({ course }: { course: any }) {
   const qc = useQueryClient();
-  const [editing, setEditing] = useState(false);
+  const [tab, setTab] = useState<null | "edit" | "cert" | "delete">(null);
   const [certFile, setCertFile] = useState<File | null>(null);
+  const [editForm, setEditForm] = useState({ title: course.title, subtitle: course.subtitle || "", bookTitle: course.bookTitle || "", bookAuthor: course.bookAuthor || "", published: course.published });
+
   const uploadTpl = useMutation({
     mutationFn: async () => {
       if (!certFile) throw new Error("اختر صورة.");
@@ -218,9 +220,22 @@ function CourseRow({ course }: { course: any }) {
       if (!res.ok) throw new Error(d.error || "فشل الرفع.");
       return d;
     },
-    onSuccess: () => { toast.success("تم تحديث صورة الشهادة."); qc.invalidateQueries({ queryKey: ["admin-courses"] }); setEditing(false); setCertFile(null); },
+    onSuccess: () => { toast.success("تم تحديث صورة الشهادة."); qc.invalidateQueries({ queryKey: ["admin-courses"] }); setTab(null); setCertFile(null); },
     onError: (e: Error) => toast.error(e.message),
   });
+
+  const saveEdit = useMutation({
+    mutationFn: () => api(`/api/admin/courses/${course.id}`, { method: "PATCH", body: JSON.stringify({ courseId: course.id, data: editForm }) }),
+    onSuccess: () => { toast.success("تم تحديث بيانات المادة."); qc.invalidateQueries({ queryKey: ["admin-courses"] }); setTab(null); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const del = useMutation({
+    mutationFn: () => api(`/api/admin/courses/${course.id}?courseId=${course.id}`, { method: "DELETE" }),
+    onSuccess: () => { toast.success("تم حذف المادة."); qc.invalidateQueries({ queryKey: ["admin-courses"] }); setTab(null); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
   return (
     <Card className="border-border">
       <CardContent className="p-4">
@@ -228,14 +243,31 @@ function CourseRow({ course }: { course: any }) {
           <div className="min-w-0">
             <div className="font-bold text-primary">{course.title}</div>
             <div className="text-xs text-muted-foreground">{course._count.chapters} أبواب • {course._count.questions} سؤال • {course._count.certificates} شهادة</div>
-            {course.templatePath && <div className="text-[11px] text-muted-foreground mt-0.5">قالب الشهادة: {course.templatePath}</div>}
+            {course.bookAuthor && <div className="text-[11px] text-muted-foreground mt-0.5">المدرس: {course.bookAuthor}</div>}
+            {course.templatePath && <div className="text-[11px] text-muted-foreground">قالب الشهادة: {course.templatePath}</div>}
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
             <Badge variant={course.published ? "default" : "outline"}>{course.published ? "منشورة" : "مسودة"}</Badge>
-            <Button size="sm" variant="outline" onClick={() => setEditing(!editing)} className="gap-1"><Award className="w-4 h-4" /> {editing ? "إلغاء" : "تعديل الشهادة"}</Button>
+            <Button size="sm" variant="outline" onClick={() => setTab(tab === "edit" ? null : "edit")} className="gap-1"><SettingsIcon className="w-4 h-4" /> تعديل المادة</Button>
+            <Button size="sm" variant="outline" onClick={() => setTab(tab === "cert" ? null : "cert")} className="gap-1"><Award className="w-4 h-4" /> الشهادة</Button>
+            <Button size="sm" variant="ghost" onClick={() => setTab(tab === "delete" ? null : "delete")} className="gap-1 text-destructive"><XCircle className="w-4 h-4" /> حذف</Button>
           </div>
         </div>
-        {editing && (
+
+        {tab === "edit" && (
+          <div className="mt-3 pt-3 border-t border-border space-y-3">
+            <div className="grid sm:grid-cols-2 gap-3">
+              <Field label="عنوان المادة"><Input value={editForm.title} onChange={(e) => setEditForm({ ...editForm, title: e.target.value })} /></Field>
+              <Field label="العنوان الفرعي / المدرس"><Input value={editForm.subtitle} onChange={(e) => setEditForm({ ...editForm, subtitle: e.target.value })} /></Field>
+              <Field label="اسم الكتاب"><Input value={editForm.bookTitle} onChange={(e) => setEditForm({ ...editForm, bookTitle: e.target.value })} /></Field>
+              <Field label="المدرس/المؤلف"><Input value={editForm.bookAuthor} onChange={(e) => setEditForm({ ...editForm, bookAuthor: e.target.value })} /></Field>
+            </div>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={editForm.published} onChange={(e) => setEditForm({ ...editForm, published: e.target.checked })} /> منشورة (مرئية للطلاب)</label>
+            <Button size="sm" className="gap-1" onClick={() => saveEdit.mutate()} disabled={saveEdit.isPending}>{saveEdit.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />} حفظ التعديلات</Button>
+          </div>
+        )}
+
+        {tab === "cert" && (
           <div className="mt-3 pt-3 border-t border-border space-y-2">
             <Field label="صورة الشهادة الجديدة (JPG/PNG)">
               <Input type="file" accept="image/jpeg,image/png,image/jpg" onChange={(e) => setCertFile(e.target.files?.[0] || null)} />
@@ -243,6 +275,13 @@ function CourseRow({ course }: { course: any }) {
             {certFile && <p className="text-xs text-muted-foreground">المحدد: {certFile.name}</p>}
             <Button size="sm" className="gap-1" onClick={() => uploadTpl.mutate()} disabled={uploadTpl.isPending || !certFile}>{uploadTpl.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Award className="w-4 h-4" />} رفع صورة الشهادة</Button>
             <p className="text-xs text-muted-foreground">سيُستبدل قالب الشهادة لهذه المادة. الشهادات الجديدة ستُولّد من الصورة الجديدة.</p>
+          </div>
+        )}
+
+        {tab === "delete" && (
+          <div className="mt-3 pt-3 border-t border-border space-y-2">
+            <p className="text-sm text-destructive">هل أنت متأكد من حذف هذه المادة وجميع أبوابها ودروسها وأسئلتها؟ لا يمكن التراجع.</p>
+            <Button size="sm" variant="destructive" className="gap-1" onClick={() => { if (confirm("تأكيد الحذف؟")) del.mutate(); }} disabled={del.isPending}>{del.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <XCircle className="w-4 h-4" />} تأكيد الحذف</Button>
           </div>
         )}
       </CardContent>

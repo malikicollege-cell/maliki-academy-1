@@ -2,27 +2,33 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
 
-export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+// Update a course's editable fields (title, subtitle, bookTitle, bookAuthor,
+// description, passThreshold, quiz counts/times, published).
+export async function PATCH(req: NextRequest) {
   try { await requireAdmin(); } catch { return NextResponse.json({ error: "غير مصرح." }, { status: 401 }); }
-  const { id } = await params;
-  const c = await db.course.findUnique({ where: { id }, include: { chapters: { orderBy: { order: "asc" }, include: { lessons: { orderBy: { order: "asc" } } } } } });
-  if (!c) return NextResponse.json({ error: "غير موجودة." }, { status: 404 });
+  const { courseId, data } = await req.json().catch(() => ({}));
+  if (!courseId) return NextResponse.json({ error: "courseId مطلوب." }, { status: 400 });
+  const allowed: Record<string, unknown> = {};
+  for (const k of ["title","subtitle","bookTitle","bookAuthor","description","published","passThreshold","lessonQuizCount","lessonQuizTime","compQuizCount","compQuizTime","templatePath","order"]) {
+    if (k in (data || {})) allowed[k] = data[k];
+  }
+  const c = await db.course.update({ where: { id: courseId }, data: allowed });
   return NextResponse.json({ course: c });
 }
 
-export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+// Delete a lesson (and its questions) from a course.
+export async function DELETE(req: NextRequest) {
   try { await requireAdmin(); } catch { return NextResponse.json({ error: "غير مصرح." }, { status: 401 }); }
-  const { id } = await params;
-  const body = await req.json().catch(() => ({}));
-  const data: Record<string, unknown> = {};
-  for (const k of ["title","subtitle","bookTitle","bookAuthor","description","order","published","templatePath","passThreshold","lessonQuizCount","lessonQuizTime","compQuizCount","compQuizTime"]) if (k in body) data[k] = body[k];
-  const c = await db.course.update({ where: { id }, data });
-  return NextResponse.json({ course: c });
-}
-
-export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  try { await requireAdmin(); } catch { return NextResponse.json({ error: "غير مصرح." }, { status: 401 }); }
-  const { id } = await params;
-  await db.course.delete({ where: { id } });
-  return NextResponse.json({ ok: true });
+  const url = new URL(req.url);
+  const courseId = url.searchParams.get("courseId");
+  const lessonId = url.searchParams.get("lessonId");
+  if (lessonId) {
+    await db.lesson.delete({ where: { id: lessonId } });
+    return NextResponse.json({ ok: true });
+  }
+  if (courseId) {
+    await db.course.delete({ where: { id: courseId } });
+    return NextResponse.json({ ok: true });
+  }
+  return NextResponse.json({ error: "حدد courseId أو lessonId." }, { status: 400 });
 }

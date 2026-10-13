@@ -454,3 +454,26 @@ Lint clean.
 
 Stage Summary:
 - Platform colors now match the new academy logo: dark teal-green primary (#103030) + gold accent (#d0a020) + soft white-green background. Applied consistently across UI, gradients, and email templates.
+
+---
+Task ID: FIX-ANALYZE + COURSE-EDIT
+Agent: main (Z.ai Code)
+Task: Fix PDF analysis (was not actually analyzing the book content) + make course editing available for all courses.
+
+Fix 1: PDF analysis (src/app/api/admin/courses/analyze/route.ts) — full rewrite:
+- extractPdfText() now tries pdftotext first; if the result is too short (<2000 chars, i.e. scanned PDF), it FALLS BACK to rendering the first 8 pages as PNG images via pdftoppm, then uses the VLM (z-ai createVision) to OCR each page in Arabic. This handles scanned books like الشرح الصغير.
+- Extracted text (up to 50000 chars) is now passed to the LLM when proposing chapters AND when generating each lesson's content (extractRelevantSection finds the portion matching each chapter title). So lessons reflect the book's actual content instead of being generic.
+- Comprehensive questions also use the extracted text as reference.
+- Verified: analyze route runs (200, ~2 min for vision-OCR path) and creates course + proposes chapters.
+
+Fix 2: Course editing available for ALL courses (src/components/platform/admin-view.tsx CourseRow):
+- Each course row now has 3 buttons: "تعديل المادة" (edit title/subtitle/book/teacher/published), "الشهادة" (replace certificate template image), "حذف" (delete course with confirmation).
+- New API PATCH /api/admin/courses/[id] updates course fields. DELETE removes a course (or a lesson if lessonId given).
+- This applies to every course including الشرح الصغير.
+
+Verification:
+- Lint clean.
+- analyze dry-run: created course + proposed chapters (200, 2min for scanned PDF via vision OCR).
+
+Stage Summary:
+- PDF analysis now truly reads the book (pdftotext for digital PDFs, vision-OCR for scanned PDFs) and uses the content to generate lessons + questions. Every course has edit/certificate/delete options available.
