@@ -78,7 +78,53 @@ function Stat({ label, value, icon }: { label: string; value: any; icon: React.R
 function CoursesTab() {
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["admin-courses"], queryFn: () => api<{ courses: any[] }>("/api/admin/courses") });
-  const [showGen, setShowGen] = useState(false);
+  const [mode, setMode] = useState<null | "upload" | "manual">(null);
+
+  // Upload form (PDF + title + teacher + certificate template)
+  const [upForm, setUpForm] = useState({ title: "", teacher: "", bookTitle: "", subtitle: "" });
+  const [pdfFile, setPdfFile] = useState<File | null>(null);
+  const [certFile, setCertFile] = useState<File | null>(null);
+  const [progress, setProgress] = useState<string>("");
+  const upload = useMutation({
+    mutationFn: async () => {
+      if (!pdfFile) throw new Error("اختر ملف PDF.");
+      if (!upForm.title) throw new Error("أدخل اسم المادة.");
+      setProgress("جارٍ رفع الملف...");
+      const fd = new FormData();
+      fd.append("file", pdfFile);
+      fd.append("title", upForm.title);
+      fd.append("teacher", upForm.teacher);
+      fd.append("bookTitle", upForm.bookTitle || upForm.title);
+      fd.append("subtitle", upForm.subtitle);
+      const upRes = await fetch("/api/admin/courses/upload", { method: "POST", body: fd });
+      const upData = await upRes.json();
+      if (!upRes.ok) throw new Error(upData.error || "رفع فاشل");
+      // If a certificate template was provided, upload it too
+      if (certFile) {
+        const cfd = new FormData();
+        cfd.append("courseId", upData.courseId || "");
+        cfd.append("file", certFile);
+        // Note: the analyze endpoint creates the course; we need its id. The analyze
+        // returns the course, so we'll upload the template after analysis instead.
+      }
+      setProgress("جارٍ تحليل الكتاب وتوليد المحتوى (قد يستغرق دقائق)...");
+      const anRes = await fetch("/api/admin/courses/analyze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ filePath: upData.filePath, title: upData.title, teacher: upData.teacher, bookTitle: upData.bookTitle, subtitle: upData.subtitle, generate: true }) });
+      const anData = await anRes.json();
+      if (!anRes.ok) throw new Error(anData.error || "تحليل فاشل");
+      // Upload certificate template if provided
+      if (certFile && anData.course?.id) {
+        const cfd = new FormData();
+        cfd.append("courseId", anData.course.id);
+        cfd.append("file", certFile);
+        await fetch("/api/admin/courses/template", { method: "POST", body: cfd });
+      }
+      return anData;
+    },
+    onSuccess: () => { toast.success("تم إنشاء المادة وتوليد المحتوى بنجاح."); qc.invalidateQueries({ queryKey: ["admin-courses"] }); setMode(null); setUpForm({ title: "", teacher: "", bookTitle: "", subtitle: "" }); setPdfFile(null); setCertFile(null); setProgress(""); },
+    onError: (e: Error) => { toast.error(e.message); setProgress(""); },
+  });
+
+  // Manual form
   const [genForm, setGenForm] = useState({ title: "", subtitle: "", bookTitle: "", bookAuthor: "", chapters: [{ title: "", lessonTitle: "" }] });
   const gen = useMutation({
     mutationFn: async () => {
@@ -86,15 +132,47 @@ function CoursesTab() {
       const courseId = (create as any).course.id;
       return api("/api/admin/courses/generate", { method: "POST", body: JSON.stringify({ courseId, chapters: genForm.chapters }) });
     },
-    onSuccess: () => { toast.success("تم إنشاء المادة وتوليد المحتوى."); qc.invalidateQueries({ queryKey: ["admin-courses"] }); setShowGen(false); },
+    onSuccess: () => { toast.success("تم إنشاء المادة وتوليد المحتوى."); qc.invalidateQueries({ queryKey: ["admin-courses"] }); setMode(null); },
     onError: (e: Error) => toast.error(e.message),
   });
+
   if (isLoading) return <Loader2 className="w-6 h-6 animate-spin mx-auto" />;
+
   return (
     <div className="space-y-4">
-      <Button className="gap-2" onClick={() => setShowGen(!showGen)}><Sparkles className="w-4 h-4" /> {showGen ? "إلغاء" : "إضافة مادة جديدة"}</Button>
-      {showGen && (
-        <Card className="border-border"><CardHeader><CardTitle className="text-base text-primary">إضافة مادة جديدة (تحليل وتوليد آلي)</CardTitle></CardHeader>
+      <div className="flex flex-wrap gap-2">
+        <Button className="gap-2" onClick={() => setMode(mode === "upload" ? null : "upload")}><Sparkles className="w-4 h-4" /> رفع مادة جديدة (PDF)</Button>
+        <Button variant="outline" className="gap-2" onClick={() => setMode(mode === "manual" ? null : "manual")}><BookOpen className="w-4 h-4" /> إضافة يدوية</Button>
+      </div>
+
+      {mode === "upload" && (
+        <Card className="border-border"><CardHeader><CardTitle className="text-base text-primary">رفع مادة جديدة</CardTitle></CardHeader>
+          <CardContent className="space-y-3">
+            <div className="grid sm:grid-cols-2 gap-3">
+              <Field label="اسم المادة *"><Input value={upForm.title} onChange={(e) => setUpForm({ ...upForm, title: e.target.value })} placeholder="مثال: مادة الفقه المالكي" /></Field>
+              <Field label="مدرس المادة"><Input value={upForm.teacher} onChange={(e) => setUpForm({ ...upForm, teacher: e.target.value })} placeholder="اسم الشيخ/المدرس" /></Field>
+              <Field label="اسم الكتاب (اختياري)"><Input value={upForm.bookTitle} onChange={(e) => setUpForm({ ...upForm, bookTitle: e.target.value })} /></Field>
+              <Field label="العنوان الفرعي (اختياري)"><Input value={upForm.subtitle} onChange={(e) => setUpForm({ ...upForm, subtitle: e.target.value })} /></Field>
+            </div>
+            <Field label="ملف الكتاب (PDF) *">
+              <Input type="file" accept="application/pdf" onChange={(e) => setPdfFile(e.target.files?.[0] || null)} />
+            </Field>
+            <Field label="صورة الشهادة التي ستصدر (اختياري — قابل للتعديل لاحقًا)">
+              <Input type="file" accept="image/jpeg,image/png,image/jpg" onChange={(e) => setCertFile(e.target.files?.[0] || null)} />
+            </Field>
+            {pdfFile && <p className="text-xs text-muted-foreground">PDF: {pdfFile.name} ({Math.round(pdfFile.size / 1024)} ك.ب)</p>}
+            {certFile && <p className="text-xs text-muted-foreground">الشهادة: {certFile.name}</p>}
+            {progress && <div className="text-sm text-primary flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> {progress}</div>}
+            <Button className="gap-2" onClick={() => upload.mutate()} disabled={upload.isPending || !pdfFile || !upForm.title}>
+              {upload.isPending ? <><Loader2 className="w-4 h-4 animate-spin" /> جارٍ المعالجة...</> : <><Sparkles className="w-4 h-4" /> رفع وتحليل وتوليد المادة</>}
+            </Button>
+            <p className="text-xs text-muted-foreground">سيُرفع ملف PDF وصورة الشهادة، ثم يُحلّل النظام الكتاب ويولّد الأبواب والدروس بشروحات تفصيلية + 20 سؤالًا لكل درس و40 سؤالًا شاملًا آليًا.</p>
+          </CardContent>
+        </Card>
+      )}
+
+      {mode === "manual" && (
+        <Card className="border-border"><CardHeader><CardTitle className="text-base text-primary">إضافة مادة يدويًا</CardTitle></CardHeader>
           <CardContent className="space-y-3">
             <div className="grid sm:grid-cols-2 gap-3">
               <Field label="عنوان المادة"><Input value={genForm.title} onChange={(e) => setGenForm({ ...genForm, title: e.target.value })} /></Field>
@@ -112,20 +190,63 @@ function CoursesTab() {
               ))}
               <Button variant="outline" size="sm" onClick={() => setGenForm({ ...genForm, chapters: [...genForm.chapters, { title: "", lessonTitle: "" }] })}>+ إضافة باب</Button>
             </div>
-            <Button className="gap-2" onClick={() => gen.mutate()} disabled={gen.isPending || !genForm.title || !genForm.bookTitle || genForm.chapters.length === 0}>{gen.isPending ? <><Loader2 className="w-4 h-4 animate-spin" /> جارٍ التوليد...</> : <><Sparkles className="w-4 h-4" /> توليد المادة والمحتوى</>}</Button>
-            <p className="text-xs text-muted-foreground">سيُنشئ النظام المادة والأبواب والدروس بشروحات تفصيلية، ويولّد 20 سؤالًا لكل درس (10 MCQ + 10 صح/خطأ) و40 سؤالًا للامتحان الشامل، آليًا عبر الذكاء الاصطناعي.</p>
+            <Button className="gap-2" onClick={() => gen.mutate()} disabled={gen.isPending || !genForm.title || !genForm.bookTitle || genForm.chapters.length === 0}>{gen.isPending ? <><Loader2 className="w-4 h-4 animate-spin" /> جارٍ التوليد...</> : <><Sparkles className="w-4 h-4" /> توليد</>}</Button>
           </CardContent>
         </Card>
       )}
+
+      {/* Existing courses list with editable certificate template */}
       <div className="space-y-3">
-        {data?.courses.map((c) => (
-          <Card key={c.id} className="border-border"><CardContent className="p-4 flex items-center justify-between gap-3">
-            <div><div className="font-bold text-primary">{c.title}</div><div className="text-xs text-muted-foreground">{c._count.chapters} أبواب • {c._count.questions} سؤال • {c._count.certificates} شهادة</div></div>
-            <Badge variant={c.published ? "default" : "outline"}>{c.published ? "منشورة" : "مسودة"}</Badge>
-          </CardContent></Card>
-        ))}
+        {data?.courses.map((c) => <CourseRow key={c.id} course={c} />)}
       </div>
     </div>
+  );
+}
+
+function CourseRow({ course }: { course: any }) {
+  const qc = useQueryClient();
+  const [editing, setEditing] = useState(false);
+  const [certFile, setCertFile] = useState<File | null>(null);
+  const uploadTpl = useMutation({
+    mutationFn: async () => {
+      if (!certFile) throw new Error("اختر صورة.");
+      const fd = new FormData();
+      fd.append("courseId", course.id);
+      fd.append("file", certFile);
+      const res = await fetch("/api/admin/courses/template", { method: "POST", body: fd });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || "فشل الرفع.");
+      return d;
+    },
+    onSuccess: () => { toast.success("تم تحديث صورة الشهادة."); qc.invalidateQueries({ queryKey: ["admin-courses"] }); setEditing(false); setCertFile(null); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  return (
+    <Card className="border-border">
+      <CardContent className="p-4">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div className="min-w-0">
+            <div className="font-bold text-primary">{course.title}</div>
+            <div className="text-xs text-muted-foreground">{course._count.chapters} أبواب • {course._count.questions} سؤال • {course._count.certificates} شهادة</div>
+            {course.templatePath && <div className="text-[11px] text-muted-foreground mt-0.5">قالب الشهادة: {course.templatePath}</div>}
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <Badge variant={course.published ? "default" : "outline"}>{course.published ? "منشورة" : "مسودة"}</Badge>
+            <Button size="sm" variant="outline" onClick={() => setEditing(!editing)} className="gap-1"><Award className="w-4 h-4" /> {editing ? "إلغاء" : "تعديل الشهادة"}</Button>
+          </div>
+        </div>
+        {editing && (
+          <div className="mt-3 pt-3 border-t border-border space-y-2">
+            <Field label="صورة الشهادة الجديدة (JPG/PNG)">
+              <Input type="file" accept="image/jpeg,image/png,image/jpg" onChange={(e) => setCertFile(e.target.files?.[0] || null)} />
+            </Field>
+            {certFile && <p className="text-xs text-muted-foreground">المحدد: {certFile.name}</p>}
+            <Button size="sm" className="gap-1" onClick={() => uploadTpl.mutate()} disabled={uploadTpl.isPending || !certFile}>{uploadTpl.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Award className="w-4 h-4" />} رفع صورة الشهادة</Button>
+            <p className="text-xs text-muted-foreground">سيُستبدل قالب الشهادة لهذه المادة. الشهادات الجديدة ستُولّد من الصورة الجديدة.</p>
+          </div>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 function Field({ label, children }: { label: string; children: React.ReactNode }) { return <div className="space-y-1.5"><Label className="text-xs text-muted-foreground">{label}</Label>{children}</div>; }

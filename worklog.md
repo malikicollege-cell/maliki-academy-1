@@ -406,3 +406,25 @@ Verification:
 
 Stage Summary:
 - Platform is now "أكاديمية الفقه المالكي" — a multi-course academy. الشرح الصغير is the first course (a tab within the academy). Admin can add new courses with AI-generated content. Certificate has name+grade+date+serial (no mark), serial is year+sequence, public verification works. Quizzes: 20Q/20min lessons, 40Q/40min comprehensive, MCQ+TF only, randomized per attempt.
+
+---
+Task ID: IDENTITY + SIMPLIFY + CERT-TEMPLATE
+Agent: main (Z.ai Code)
+Task: Replace academy logo + visual identity; simplify student flow (login → course tabs); admin tab: upload PDF + name + teacher + editable certificate template image.
+
+Changes:
+1. Copied new logo "أكاديمية الفقه المالكي.jpg" to public/academy-logo.jpg. Updated layout.tsx (icon), Shell (header + footer use <img>), HomeView (hero shows logo), DashboardView (welcome card shows logo).
+2. Simplified student flow: HomeView shows "تسجيل الدخول وابدأ" → auth → dashboard. DashboardView now uses Tabs to show course tabs clearly — student logs in, sees all materials as tabs, clicks a tab to study that material's lessons + take exams + download certificate.
+3. Admin "المواد" tab: two buttons — "رفع مادة جديدة (PDF)" and "إضافة يدوية".
+   - Upload mode: fields = اسم المادة * + مدرس المادة + اسم الكتاب + العنوان الفرعي + ملف PDF * + صورة الشهادة (optional, editable later). On submit: uploads PDF → analyzes (extracts text, LLM proposes chapters) → generates lessons (1500+ words each) + 20 Q/lesson + 40 comprehensive Q → uploads certificate template if provided.
+   - Each existing course row has "تعديل الشهادة" button to replace the certificate template image at any time (applies to الشرح الصغير too).
+4. New API /api/admin/courses/template (POST multipart: courseId + file) — saves image to public/course-templates/<courseId>.<ext>, updates course.templatePath, removes old extensions.
+5. Certificate generation uses course.templatePath — so each course can have its own certificate design. gen-certificate.mjs places name above line 1, grade above line 2, date next to label, serial at bottom (no percentage).
+
+Verification:
+- Home: logo present (src=/academy-logo.jpg), heading "أكاديمية الفقه المالكي", "تسجيل الدخول وابدأ" button, "المواد المتاحة" section. ✅
+- Certificate PDF text: name + "التقدير: ممتاز" + date + serial. ✅
+- Lint clean.
+
+Stage Summary:
+- Academy identity fully replaced with new logo. Student flow simplified: login → course tabs. Admin can upload new materials (PDF + name + teacher + certificate image) and edit any course's certificate template (including الشرح الصغير).

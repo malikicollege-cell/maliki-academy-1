@@ -4,12 +4,12 @@
  * Generates a certificate PDF by overlaying Arabic text on the certificate
  * template image using Playwright (Chromium) for correct Arabic shaping.
  *
- * Layout (per user requirements):
- *   - NAME (4-part) ABOVE the first dashed line (~46%), not touching it
- *   - GRADE (التقدير) ABOVE the second dashed line (~50%), not touching it
- *     (NO percentage/mark shown — removed per request)
- *   - DATE next to "صدرت هذه الشهادة بتاريخ:" label on the same line, no overlap
- *   - SERIAL: a reference number shown at the bottom
+ * Template: "Blue And Gold Minimalist Modern Appreciation Certificate (2).jpg"
+ * Layout (VLM analysis):
+ *   - "اسم الطالب" label + dashed line at ~45% → NAME above the line (~42%)
+ *   - "القدر" label + dashed line at ~51% → GRADE above the line (~48%)
+ *   - "صدرت هذه الشهادة بتاريخ:" at ~84% → DATE next to the label (~84%)
+ *   - SERIAL at the very bottom
  *
  * Usage: node gen-certificate.mjs '<json>'
  */
@@ -23,15 +23,13 @@ const {
   grade = "",
   dateText = "",
   serial = "",
-  courseTitle = "",
-  bookTitle = "",
   templatePath = "/home/z/my-project/public/certificate-template.jpg",
   outPath = "/home/z/my-project/certificates/cert.pdf",
-  nameY = 0.385,
-  gradeY = 0.45,
-  dateY = 0.808,
-  serialY = 0.94,
-  fontSize = 38,
+  nameY = 0.405,
+  gradeY = 0.465,
+  dateY = 0.832,
+  serialY = 0.93,
+  fontSize = 40,
 } = args;
 
 const buf = readFileSync(templatePath);
@@ -59,8 +57,6 @@ const html = `<!DOCTYPE html>
   }
   .name { top:${nameY * H}px; font-size:${fontSize}px; color:#0f3a22; letter-spacing:0.5px; }
   .grade { top:${gradeY * H}px; font-size:${Math.round(fontSize*0.85)}px; color:#7a5a12; }
-  /* Date: next to the label on the same line, no overlap. Right offset clears
-     the label text. */
   .date {
     position: absolute; top:${dateY * H}px; right: 720px;
     text-align: right; font-size:${Math.round(fontSize*0.7)}px;
