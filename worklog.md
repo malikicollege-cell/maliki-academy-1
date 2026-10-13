@@ -345,3 +345,35 @@ Verification:
 Stage Summary:
 - Certificate template = user's new template (blue marks removed). Name, mark (العلامة), grade (التقدير), and date are placed in the blue-marked positions in order.
 - Student dashboard shows a prominent "تحميل الشهادة (PDF)" button when the student passed the comprehensive exam (>50%).
+
+---
+Task ID: CURRICULUM
+Agent: curriculum-seeder
+Task: Seed multi-course curriculum — 1 course (الشرح الصغير على أقرب المسالك — المجلد الثاني), 6 chapters (أبواب), 6 lessons with deep Maliki fiqh content (1500-2500 words each), 160 questions (MCQ + TRUE_FALSE only, no FILL/WRITTEN) → 120 lesson questions (20 per lesson: 10 MCQ + 10 TF) + 40 comprehensive questions (20 MCQ + 20 TF).
+
+Work Log:
+- Read /home/z/my-project/worklog.md (prior tasks: schema/theme/auth/session/grading/certificate/email/dashboard/certificate-template work).
+- Read /home/z/my-project/prisma/schema.prisma — confirmed new schema: Course (with lessonQuizCount/lessonQuizTime/compQuizCount/compQuizTime/passThreshold/templatePath), Chapter, Lesson (objectives/intro/content/terms/summary/reference as strings), Question (courseId, lessonId?, examType LESSON|COMPREHENSIVE, type MCQ|TRUE_FALSE only — no FILL/WRITTEN), dependent models Answer/Certificate/QuizAttempt/LessonProgress.
+- Wrote /home/z/my-project/scripts/seed-curriculum.ts:
+  - Imports `PrismaClient, QuestionType, ExamType` from @prisma/client; uses enum constants (QuestionType.MCQ, .TRUE_FALSE, ExamType.LESSON, .COMPREHENSIVE).
+  - Idempotent delete in dependency order: Answer → EmailLog → Certificate → QuizAttempt → LessonProgress → Question → Lesson → Chapter → Course.
+  - Creates ONE Course (title: «الشرح الصغير على أقرب المسالك إلى مذهب الإمام مالك», subtitle: المجلد الثاني — الفقه المالكي, bookAuthor: الدردير, order 1, published true, templatePath certificate-template.jpg, passThreshold 50, lessonQuiz 20/20, compQuiz 40/40).
+  - Creates 6 Chapters (البيوع، الربا، الإجارة، الرهن، الشركات، النكاح) — each with 1 lesson (6 lessons total).
+  - Each lesson content (markdown): 1500-2500 words of detailed Maliki fiqh covering definition (لغةً واصطلاحًا), ruling, pillars (أركان), conditions (شروط) per pillar, restrictions/exceptions, subdivisions, examples, evidences (Quranic verses + hadith), differences with other schools (أبو حنيفة/الشافعي/أحمد), at least 2 markdown tables, multiple bullet lists. Used ##/### headings. Final word counts: 1523, 1556, 1523, 1546, 1524, 1604.
+  - Each lesson: objectives (8 items, JSON array), intro (2 paragraphs, \n\n separated), terms (10-12 items JSON [{term,definition}]), summary (6-8 bullets), reference (e.g. "كتاب البيوع — الشرح الصغير").
+  - 120 LESSON questions (20 per lesson = 10 MCQ + 10 TRUE_FALSE): each lessonId set, examType LESSON, approved true, points 1, options JSON-stringified (MCQ = 4 Arabic options; TF = ["صحيح","خطأ"]), correctAnswer exact-match option text, reference = lesson reference, explanation 1-line Arabic.
+  - 40 COMPREHENSIVE questions (20 MCQ + 20 TRUE_FALSE): distributed across the 6 chapters (4+4+4+3+3+2 per chapter for each type), lessonId null, examType COMPREHENSIVE, approved true, points 1, reference = corresponding chapter (e.g. "كتاب الربا — الشرح الصغير").
+- Iteratively expanded lesson content from initial ~700-1000 words to 1500-1600 words each (added: تمهيد sections with Quran/hadith evidences, تفصيل/مسائل وفروع sections with branches and contemporary applications, الفرق بين المذاهب comparisons, modern applications like المرابحة والصرف والمصارف والإجارة المنتهية بالتمليك/شركات المساهمة).
+- Ran `bun run scripts/seed-curriculum.ts` — completed cleanly with in-script verification printing all 8 counts.
+- Verified with the exact task verification command — all counts match.
+
+Stage Summary:
+- Final DB counts (verified): courses=1, chapters=6, lessons=6, questions=160, lessonQ=120, compQ=40, mcq=80, tf=80. ✅ All expected.
+- Sample course: title=«الشرح الصغير على أقرب المسالك إلى مذهب الإمام مالك», passThreshold=50, lessonQuiz=20/20min, compQuiz=40/40min, templatePath=certificate-template.jpg.
+- Sample lesson (1st): chapter=كتاب البيوع, title=«أحكام البيع وأركانه وشروطه والبيوع المنهي عنها», reference=«كتاب البيوع — الشرح الصغير», content=1533 words with 8 markdown tables + multiple bullet lists + ## / ### headings + Quran/hadith evidences + 4-school comparisons.
+- Sample MCQ: prompt=«ما تعريف البيع اصطلاحًا عند المالكية؟», options=[«مبادلة مال بمال غير منتفع بنفسه انتفاعًا مقصودًا»,«تمليك منفعة بمنفعة بعوض»,«إعطاء مال بلا عوض»,«هبة بشرط العوض»], correctAnswer=«مبادلة مال بمال غير منتفع بنفسه انتفاعًا مقصودًا», examType=LESSON, approved=true, points=1, reference=«كتاب البيوع — الشرح الصغير», explanation=«تعريف البيع عند المالكية مبادلة مال بمال غير منتفع بنفسه.».
+- Sample TRUE_FALSE: prompt=«البيع في اللغة يصحّ للطرفين (البيع والشراء).», options=[«صحيح»,«خطأ»], correctAnswer=«صحيح».
+- Sample COMPREHENSIVE question: prompt=«ما معنى البيع الباطل عند المالكية؟», lessonId=null, examType=COMPREHENSIVE — confirms comprehensive questions have null lessonId.
+- No FILL/WRITTEN questions present (schema enum only allows MCQ/TRUE_FALSE); all 160 questions are MCQ or TRUE_FALSE.
+- Script is idempotent and self-contained (single `bun run scripts/seed-curriculum.ts` invocation).
+- Only files modified: /home/z/my-project/scripts/seed-curriculum.ts and /home/z/my-project/worklog.md (this section).

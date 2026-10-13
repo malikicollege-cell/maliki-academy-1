@@ -9,14 +9,13 @@ const DEFAULT_GRADE_SCALE = [
   { min: 0, grade: "غير مجتاز" },
 ];
 
-export async function getSettings(): Promise<Settings & { gradeScaleParsed: GradeEntry[] }> {
+export async function getSettings(): Promise<
+  Settings & { gradeScaleParsed: GradeEntry[] }
+> {
   let s = await db.settings.findUnique({ where: { id: "singleton" } });
   if (!s) {
     s = await db.settings.create({
-      data: {
-        id: "singleton",
-        gradeScale: JSON.stringify(DEFAULT_GRADE_SCALE),
-      },
+      data: { id: "singleton", gradeScale: JSON.stringify(DEFAULT_GRADE_SCALE) },
     });
   }
   let gradeScaleParsed = DEFAULT_GRADE_SCALE;
@@ -35,9 +34,7 @@ export function gradeForPercentage(
   percentage: number,
   scale: GradeEntry[] = DEFAULT_GRADE_SCALE
 ): string {
-  for (const entry of scale) {
-    if (percentage >= entry.min) return entry.grade;
-  }
+  for (const entry of scale) if (percentage >= entry.min) return entry.grade;
   return scale[scale.length - 1]?.grade ?? "غير مجتاز";
 }
 
@@ -45,9 +42,17 @@ export function isPass(percentage: number, threshold: number): boolean {
   return percentage > threshold;
 }
 
-export function genSerial(): string {
-  const part = () =>
-    Math.random().toString(36).slice(2, 6).toUpperCase();
+// Generate a unique certificate serial: MF-YYYY-NNNNNN
+// where NNNNNN is a zero-padded sequential number within the year.
+export async function genSerial(): Promise<{ serial: string; seqNum: number }> {
   const year = new Date().getFullYear();
-  return `MF-${year}-${part()}-${part()}-${part()}`;
+  // Find the highest seqNum for this year's certificates.
+  const last = await db.certificate.findFirst({
+    where: { serial: { startsWith: `MF-${year}-` } },
+    orderBy: { seqNum: "desc" },
+    select: { seqNum: true },
+  });
+  const seqNum = (last?.seqNum ?? 0) + 1;
+  const serial = `MF-${year}-${String(seqNum).padStart(6, "0")}`;
+  return { serial, seqNum };
 }

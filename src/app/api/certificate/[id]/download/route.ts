@@ -8,19 +8,16 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const cert = await db.certificate.findUnique({ where: { id } });
+  const cert = await db.certificate.findUnique({
+    where: { id },
+    include: { course: true },
+  });
   if (!cert)
     return NextResponse.json({ error: "الشهادة غير موجودة." }, { status: 404 });
 
-  // Allow: owner student OR admin
   const student = await getCurrentStudent();
   let admin = false;
-  try {
-    await requireAdmin();
-    admin = true;
-  } catch {
-    admin = false;
-  }
+  try { await requireAdmin(); admin = true; } catch { admin = false; }
   if (!admin && (!student || student.id !== cert.studentId))
     return NextResponse.json({ error: "غير مصرح." }, { status: 403 });
 

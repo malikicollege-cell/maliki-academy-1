@@ -1,42 +1,30 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getCurrentStudent } from "@/lib/auth";
-import { getSettings } from "@/lib/settings";
 
+// Start a quiz: lesson quiz or comprehensive. Picks a RANDOM subset of
+// questions so each attempt differs. Resumes an in-progress attempt if any.
 export async function POST(req: NextRequest) {
   const student = await getCurrentStudent();
   if (!student)
     return NextResponse.json({ error: "يجب تسجيل الدخول لبدء الاختبار." }, { status: 401 });
 
   const body = await req.json().catch(() => ({}));
+  const courseId: string | undefined = body.courseId;
   const lessonId: string | undefined = body.lessonId;
   const isComprehensive = body.examType === "COMPREHENSIVE";
 
-  if (!lessonId && !isComprehensive)
-    return NextResponse.json({ error: "حدد الدرس أو الاختبار الشامل." }, { status: 400 });
+  if (!courseId)
+    return NextResponse.json({ error: "حدد المادة." }, { status: 400 });
+
+  const course = await db.course.findUnique({ where: { id: courseId } });
+  if (!course)
+    return NextResponse.json({ error: "المادة غير موجودة." }, { status: 404 });
 
   if (lessonId) {
     const lesson = await db.lesson.findUnique({ where: { id: lessonId } });
-    if (!lesson)
+    if (!lesson || lesson.courseId !== courseId)
       return NextResponse.json({ error: "الدرس غير موجود." }, { status: 404 });
-  }
-
-  const settings = await getSettings();
-
-  // Gate comprehensive exam if required
-  if (isComprehensive && settings.requireAllLessons) {
-    const lessons = await db.lesson.findMany({ select: { id: true } });
-    const done = await db.lessonProgress.count({
-      where: { studentId: student.id, completed: true },
-    });
-    if (done < lessons.length) {
-      return NextResponse.json(
-        {
-          error: `يجب إكمال جميع الدروس (${done}/${lessons.length}) قبل دخول الاختبار الشامل.`,
-        },
-        { status: 403 }
-      );
-    }
   }
 
   // Resume existing in-progress attempt
@@ -44,6 +32,7 @@ export async function POST(req: NextRequest) {
     where: {
       studentId: student.id,
       status: "IN_PROGRESS",
+      courseId,
       ...(isComprehensive
         ? { examType: "COMPREHENSIVE" as const }
         : { examType: "LESSON" as const, lessonId }),
@@ -56,6 +45,7 @@ export async function POST(req: NextRequest) {
     attempt = await db.quizAttempt.create({
       data: {
         studentId: student.id,
+        courseId,
         lessonId: lessonId || null,
         examType: isComprehensive ? "COMPREHENSIVE" : "LESSON",
         status: "IN_PROGRESS",
@@ -64,19 +54,41 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  // Fetch questions
-  const questions = await db.question.findMany({
+  // Fetch ALL approved questions for this exam, then pick a RANDOM subset.
+  const allQuestions = await db.question.findMany({
     where: isComprehensive
-      ? { examType: "COMPREHENSIVE", approved: true }
-      : { lessonId, examType: "LESSON", approved: true },
-    orderBy: [{ type: "asc" }, { createdAt: "asc" }],
+      ? { courseId, examType: "COMPREHENSIVE", approved: true }
+      : { lessonId, courseId, examType: "LESSON", approved: true },
+    orderBy: { createdAt: "asc" },
   });
 
-  // Shuffle order a bit for retakes (deterministic by attempt id length parity)
-  const ordered = shuffle(questions, attempt.id.length % 2 === 0);
+  const targetCount = isComprehensive ? course.compQuizCount : course.lessonQuizCount;
+  const timeLimit = isComprehensive ? course.compQuizTime : course.lessonQuizTime;
 
-  // Update maxScore
-  const maxScore = ordered.reduce((s, q) => s + q.points, 0);
+  // Random shuffle (Fisher-Yates) then take targetCount
+  const shuffled = [...allQuestions];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  const selected = shuffled.slice(0, Math.min(targetCount, shuffled.length));
+
+  // Balance MCQ/TRUE_FALSE roughly 50/50 if enough questions exist.
+  const mcqs = shuffled.filter((q) => q.type === "MCQ");
+  const tfs = shuffled.filter((q) => q.type === "TRUE_FALSE");
+  const half = Math.floor(targetCount / 2);
+  let selected2 = selected;
+  if (mcqs.length >= half && tfs.length >= half) {
+    const picked = [...mcqs.slice(0, half), ...tfs.slice(0, targetCount - half)];
+    // re-shuffle the picked set
+    for (let i = picked.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [picked[i], picked[j]] = [picked[j], picked[i]];
+    }
+    selected2 = picked;
+  }
+
+  const maxScore = selected2.reduce((s, q) => s + q.points, 0);
   if (attempt.maxScore !== maxScore) {
     await db.quizAttempt.update({ where: { id: attempt.id }, data: { maxScore } });
   }
@@ -86,11 +98,13 @@ export async function POST(req: NextRequest) {
       id: attempt.id,
       examType: attempt.examType,
       lessonId: attempt.lessonId,
+      courseId: attempt.courseId,
       status: attempt.status,
       startedAt: attempt.startedAt,
-      timeLimitMin: settings.examTimeLimitMin,
+      timeLimitMin: timeLimit,
+      totalQuestions: selected2.length,
     },
-    questions: ordered.map((q) => ({
+    questions: selected2.map((q) => ({
       id: q.id,
       type: q.type,
       prompt: q.prompt,
@@ -98,27 +112,12 @@ export async function POST(req: NextRequest) {
       points: q.points,
       reference: q.reference,
     })),
-    totalQuestions: ordered.length,
+    totalQuestions: selected2.length,
     maxScore,
   });
 }
 
 function safeParseArr(s: string | null): string[] {
   if (!s) return [];
-  try {
-    const v = JSON.parse(s);
-    return Array.isArray(v) ? v.map(String) : [];
-  } catch {
-    return [];
-  }
-}
-
-function shuffle<T>(arr: T[], flip: boolean): T[] {
-  if (!flip) return arr;
-  const a = [...arr];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor((i * 7 + 3) % (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
+  try { const v = JSON.parse(s); return Array.isArray(v) ? v.map(String) : []; } catch { return []; }
 }

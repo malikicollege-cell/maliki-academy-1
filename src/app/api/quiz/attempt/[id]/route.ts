@@ -17,6 +17,7 @@ export async function GET(
     include: {
       answers: { include: { question: true } },
       lesson: { select: { title: true } },
+      course: { select: { id: true, title: true, bookTitle: true } },
       certificate: { select: { id: true, serial: true } },
     },
   });
@@ -26,7 +27,6 @@ export async function GET(
   const settings = await getSettings();
   const showAnswers = settings.showAnswersAfter;
 
-  // Email status: did the certificate email get sent successfully?
   let emailSent = false;
   if (attempt.certificate) {
     const log = await db.emailLog.findFirst({
@@ -41,12 +41,14 @@ export async function GET(
       id: attempt.id,
       examType: attempt.examType,
       lessonTitle: attempt.lesson?.title || "",
+      courseId: attempt.courseId,
+      courseTitle: attempt.course.title,
       status: attempt.status,
       score: attempt.score,
       maxScore: attempt.maxScore,
       percentage: attempt.percentage,
       passed: attempt.passed,
-      threshold: settings.passThreshold,
+      threshold: attempt.course.passThreshold,
       grade: gradeFromPct(attempt.percentage, settings.gradeScaleParsed),
       startedAt: attempt.startedAt,
       submittedAt: attempt.submittedAt,
@@ -65,11 +67,7 @@ export async function GET(
           isCorrect: a.isCorrect,
           awardedPoints: a.awardedPoints,
           feedback: a.feedback,
-          gradedByAI: a.gradedByAI,
-          gradedByAdmin: a.gradedByAdmin,
-          correctAnswer: a.question.type === "WRITTEN" ? a.question.modelAnswer : a.question.correctAnswer,
-          acceptedAnswers: safeParse(a.question.acceptedAnswers),
-          modelAnswer: a.question.modelAnswer,
+          correctAnswer: a.question.correctAnswer,
           points: a.question.points,
         }))
       : [],
@@ -78,14 +76,8 @@ export async function GET(
 
 function safeParse(s: string | null): string[] {
   if (!s) return [];
-  try {
-    const v = JSON.parse(s);
-    return Array.isArray(v) ? v.map(String) : [];
-  } catch {
-    return [];
-  }
+  try { const v = JSON.parse(s); return Array.isArray(v) ? v.map(String) : []; } catch { return []; }
 }
-
 function gradeFromPct(p: number, scale: { min: number; grade: string }[]): string {
   for (const e of scale) if (p >= e.min) return e.grade;
   return scale[scale.length - 1]?.grade ?? "غير مجتاز";

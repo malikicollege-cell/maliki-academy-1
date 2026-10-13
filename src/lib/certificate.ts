@@ -4,16 +4,15 @@ import fs from "fs/promises";
 
 const SCRIPT = path.join(process.cwd(), "scripts", "gen-certificate.mjs");
 const CERT_DIR = path.join(process.cwd(), "certificates");
-const TEMPLATE = path.join(process.cwd(), "public", "certificate-template.jpg");
 
 export type CertInput = {
   fullName: string;
-  percentage: number;
   grade: string;
   dateText: string;
   serial: string;
   courseTitle: string;
   bookTitle: string;
+  templatePath: string; // relative to /public, e.g. "certificate-template.jpg"
 };
 
 export async function generateCertificatePdf(
@@ -21,9 +20,14 @@ export async function generateCertificatePdf(
 ): Promise<string> {
   await fs.mkdir(CERT_DIR, { recursive: true });
   const outPath = path.join(CERT_DIR, `${input.serial}.pdf`);
+  // Resolve template path: if relative, treat as under /public
+  let absTemplate = input.templatePath;
+  if (!path.isAbsolute(absTemplate)) {
+    absTemplate = path.join(process.cwd(), "public", absTemplate);
+  }
   const args = JSON.stringify({
     ...input,
-    templatePath: TEMPLATE,
+    templatePath: absTemplate,
     outPath,
   });
 

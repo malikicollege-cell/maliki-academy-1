@@ -1,5 +1,6 @@
-// Z.ai Platform — Maliki Fiqh Educational Platform
-// Book reference: الشرح الصغير على أقرب المسالك إلى مذهب الإمام مالك – المجلد الثاني
+// Z.ai Platform — أكاديمية الفقه المالكي (multi-course platform)
+// Supports multiple courses (materials), each with its own book, template,
+// chapters/lessons/questions, and certificate.
 
 generator client {
   provider = "prisma-client-js"
@@ -25,8 +26,37 @@ model Student {
   emailLogs     EmailLog[]
 }
 
+// A course = a material (e.g. الشرح الصغير). Each course has its own book,
+// certificate template, chapters/lessons/questions, and pass threshold.
+model Course {
+  id            String   @id @default(cuid())
+  title         String
+  subtitle      String?
+  bookTitle     String
+  bookAuthor    String?
+  description   String?
+  order         Int      @default(0)
+  published     Boolean  @default(true)
+  templatePath  String   // certificate template image path under /public
+  passThreshold Float    @default(50)
+  lessonQuizCount  Int   @default(20)  // questions per lesson quiz
+  lessonQuizTime   Int   @default(20)  // minutes
+  compQuizCount    Int   @default(40)  // questions per comprehensive exam
+  compQuizTime     Int   @default(40)  // minutes
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  chapters     Chapter[]
+  questions    Question[]   // comprehensive questions attached to course
+  certificates Certificate[]
+  attempts     QuizAttempt[]
+  lessons      Lesson[]
+}
+
 model Chapter {
   id          String   @id @default(cuid())
+  courseId    String
+  course      Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
   title       String
   subtitle    String?
   order       Int      @default(0)
@@ -41,6 +71,8 @@ model Lesson {
   id         String   @id @default(cuid())
   chapterId  String
   chapter    Chapter  @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  courseId   String
+  course     Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
   title      String
   order      Int      @default(0)
   objectives String   // JSON string array
@@ -48,7 +80,7 @@ model Lesson {
   content    String   // Markdown body (detailed explanation)
   terms      String   // JSON: [{term, definition}]
   summary    String
-  reference  String?  // e.g. "كتاب البيوع — ص 12-45"
+  reference  String?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
@@ -74,8 +106,6 @@ model LessonProgress {
 enum QuestionType {
   MCQ
   TRUE_FALSE
-  FILL
-  WRITTEN
 }
 
 enum ExamType {
@@ -85,16 +115,15 @@ enum ExamType {
 
 model Question {
   id               String       @id @default(cuid())
+  courseId         String
+  course           Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
   lessonId         String?
   lesson           Lesson?      @relation(fields: [lessonId], references: [id], onDelete: Cascade)
   examType         ExamType     @default(LESSON)
   type             QuestionType
   prompt           String
   options          String       // JSON array (for MCQ/TRUE_FALSE)
-  correctAnswer    String       // For MCQ: the correct option text; TRUE_FALSE: "true"|"false"; FILL: primary answer
-  acceptedAnswers  String       // JSON array of acceptable answers (FILL)
-  modelAnswer      String?      // For WRITTEN
-  rubric           String?      // JSON grading rubric for WRITTEN
+  correctAnswer    String       // correct option text
   points           Float        @default(1)
   reference        String?
   explanation      String?
@@ -116,6 +145,8 @@ model QuizAttempt {
   id           String         @id @default(cuid())
   studentId    String
   student      Student        @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  courseId     String
+  course       Course         @relation(fields: [courseId], references: [id], onDelete: Cascade)
   lessonId     String?
   lesson       Lesson?        @relation(fields: [lessonId], references: [id], onDelete: SetNull)
   examType     ExamType       @default(LESSON)
@@ -133,6 +164,7 @@ model QuizAttempt {
 
   @@index([studentId, lessonId])
   @@index([studentId, examType])
+  @@index([courseId])
 }
 
 model Answer {
@@ -144,8 +176,6 @@ model Answer {
   studentAnswer String?
   isCorrect     Boolean?
   awardedPoints Float    @default(0)
-  gradedByAI    Boolean  @default(false)
-  gradedByAdmin Boolean  @default(false)
   feedback      String?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
@@ -157,9 +187,12 @@ model Certificate {
   id          String   @id @default(cuid())
   studentId   String
   student     Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  courseId    String
+  course      Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
   attemptId   String   @unique
   attempt     QuizAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
-  serial      String   @unique
+  serial      String   @unique  // format: MF-YYYY-NNNNNN  (year + sequential number)
+  seqNum      Int      // sequential number within the year
   fullName    String
   courseTitle String
   bookTitle   String
@@ -171,6 +204,8 @@ model Certificate {
   emailLogs EmailLog[]
 
   @@index([studentId])
+  @@index([courseId])
+  @@index([serial])
 }
 
 model EmailLog {
@@ -181,7 +216,7 @@ model EmailLog {
   certificate   Certificate? @relation(fields: [certificateId], references: [id], onDelete: SetNull)
   toEmail       String
   subject       String
-  status        String       @default("PENDING") // PENDING | SENT | FAILED
+  status        String       @default("PENDING")
   error         String?
   attempts      Int          @default(0)
   sentAt        DateTime?
@@ -193,15 +228,16 @@ model EmailLog {
 
 model Settings {
   id              String   @id @default("singleton")
-  courseTitle     String   @default("الشرح الصغير على أقرب المسالك إلى مذهب الإمام مالك")
-  courseSubtitle  String   @default("المجلد الثاني — الفقه المالكي")
-  bookTitle       String   @default("الشرح الصغير على أقرب المسالك إلى مذهب الإمام مالك – المجلد الثاني")
-  bookAuthor      String   @default("الإمام أحمد بن محمد الدردير")
-  passThreshold   Float    @default(50)
+  academyName     String   @default("أكاديمية الفقه المالكي")
+  academyTagline  String   @default("منصة تعليمية واختبارات إلكترونية في الفقه المالكي")
+  defaultPassThreshold  Float  @default(50)
+  defaultLessonQuizCount Int  @default(20)
+  defaultLessonQuizTime  Int  @default(20)
+  defaultCompQuizCount   Int  @default(40)
+  defaultCompQuizTime    Int  @default(40)
   gradeScale      String   @default("")
   requireAllLessons  Boolean @default(false)
   showAnswersAfter   Boolean @default(true)
-  examTimeLimitMin   Int     @default(0)
   adminPasswordHash  String  @default("")
   emailFromName      String  @default("أكاديمية الفقه المالكي")
   emailFromAddress   String  @default("no-reply@maliki-academy.edu")
@@ -216,7 +252,7 @@ model Settings {
 
 model AuditLog {
   id        String   @id @default(cuid())
-  actorType String   // ADMIN | SYSTEM
+  actorType String
   actorId   String?
   action    String
   detail    String?

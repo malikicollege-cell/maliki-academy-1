@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 
-// Public verification — minimal info only (no email/private data)
+// Public verification by serial number (MF-YYYY-NNNNNN).
+// Returns minimal public info only — no email or private data.
 export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ serial: string }> }
@@ -9,14 +10,13 @@ export async function GET(
   const { serial } = await params;
   const cert = await db.certificate.findUnique({
     where: { serial },
+    include: { course: { select: { title: true, bookTitle: true } } },
     select: {
       serial: true,
       fullName: true,
-      courseTitle: true,
-      bookTitle: true,
-      percentage: true,
       grade: true,
       issuedAt: true,
+      course: true,
     },
   });
   if (!cert)
@@ -27,9 +27,8 @@ export async function GET(
     certificate: {
       serial: cert.serial,
       fullName: cert.fullName,
-      courseTitle: cert.courseTitle,
-      bookTitle: cert.bookTitle,
-      percentage: cert.percentage,
+      courseTitle: cert.course.title,
+      bookTitle: cert.course.bookTitle,
       grade: cert.grade,
       issuedAt: cert.issuedAt,
     },
