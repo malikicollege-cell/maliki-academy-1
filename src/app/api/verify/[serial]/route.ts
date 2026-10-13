@@ -11,13 +11,6 @@ export async function GET(
   const cert = await db.certificate.findUnique({
     where: { serial },
     include: { course: { select: { title: true, bookTitle: true } } },
-    select: {
-      serial: true,
-      fullName: true,
-      grade: true,
-      issuedAt: true,
-      course: true,
-    },
   });
   if (!cert)
     return NextResponse.json({ valid: false, error: "رقم الشهادة غير موجود." }, { status: 404 });

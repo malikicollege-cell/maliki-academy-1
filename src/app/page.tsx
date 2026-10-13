@@ -26,16 +26,12 @@ export default function Page() {
 }
 
 function Router() {
-  const { view, id, lessonId, exam, attempt, verify } = useNav();
-
-  // Verification has priority (accessible via ?verify=...)
-  if (view === "verify" || verify) {
-    return <VerifyView initialSerial={verify} />;
-  }
+  const { view, id, courseId, lessonId, exam, attempt, verify } = useNav();
+  if (view === "verify" || verify) return <VerifyView initialSerial={verify} />;
   if (view === "auth") return <AuthView />;
-  if (view === "dashboard") return <DashboardView />;
-  if (view === "lesson") return <LessonView id={id} />;
-  if (view === "quiz") return <QuizView lessonId={lessonId} exam={exam} />;
+  if (view === "dashboard") return <DashboardView courseId={courseId} />;
+  if (view === "lesson") return <LessonView id={id} courseId={courseId} />;
+  if (view === "quiz") return <QuizView courseId={courseId} lessonId={lessonId} exam={exam} />;
   if (view === "result") return <ResultView attemptId={attempt} />;
   if (view === "admin") return <AdminView />;
   return <HomeView />;

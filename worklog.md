@@ -377,3 +377,32 @@ Stage Summary:
 - No FILL/WRITTEN questions present (schema enum only allows MCQ/TRUE_FALSE); all 160 questions are MCQ or TRUE_FALSE.
 - Script is idempotent and self-contained (single `bun run scripts/seed-curriculum.ts` invocation).
 - Only files modified: /home/z/my-project/scripts/seed-curriculum.ts and /home/z/my-project/worklog.md (this section).
+
+---
+Task ID: MAJOR-REBUILD
+Agent: main (Z.ai Code)
+Task: Multi-course academy platform rebuild per user's detailed requirements.
+
+Changes:
+1. Schema rewrite: added Course model (multi-material support). Lesson/Question/QuizAttempt/Certificate all linked to courseId. Removed FILL/WRITTEN question types (only MCQ + TRUE_FALSE). Certificate has seqNum + serial (MF-YYYY-NNNNNN). QuizAttempt has courseId. Course has per-course quiz counts/times.
+2. Curriculum re-seeded: 1 course (الشرح الصغير), 6 chapters, 6 lessons (1500-2500 words each, expanded), 160 questions (120 lesson = 20/lesson = 10MCQ+10TF, 40 comprehensive = 20MCQ+20TF). NO FILL/WRITTEN.
+3. Certificate template: cleaned (no blue marks). gen-certificate.mjs: NAME above line 1, GRADE above line 2 (NO percentage — removed), DATE next to label, SERIAL at bottom. Verified via pdftotext.
+4. Serial system: genSerial() returns MF-{year}-{6-digit seq}. Verified MF-2026-000001.
+5. Public verify: /api/verify/[serial] returns minimal public info (name, course, grade, date, serial) — no email. Works without auth.
+6. Quiz: random question selection each attempt (Fisher-Yates + 50/50 MCQ/TF balance). Lesson=20Q/20min, comprehensive=40Q/40min (from course settings). Answers persisted in sessionStorage (survive refresh).
+7. Grading: only objective (MCQ/TF) — fully auto-graded, instant results.
+8. Frontend: HomeView shows courses as cards + "تحقق من شهادة" button in header. DashboardView per-course with certificate download button. VerifyView public. AdminView has new "المواد" tab with "إضافة مادة جديدة" (AI generation via /api/admin/courses/generate). Academy renamed to "أكاديمية الفقه المالكي".
+9. AI course generation: admin enters title/book/chapters → LLM generates detailed lessons + 20 Q/lesson + 40 comprehensive Q.
+
+Verification:
+- courses API: 1 course, lessonQuizCount=20, compQuizCount=40. ✅
+- lesson quiz: 20 Q, 20 min, types [MCQ, TRUE_FALSE] only. ✅
+- comprehensive: 40 Q, 40 min, [MCQ, TRUE_FALSE]. ✅
+- pass comprehensive 100% → certificate MF-2026-000001 issued. ✅
+- cert PDF: name + "التقدير: ممتاز" + date + serial (NO percentage). ✅
+- public verify by serial: valid=true with full public info. ✅
+- wrong serial: valid=false, 404. ✅
+- Lint clean.
+
+Stage Summary:
+- Platform is now "أكاديمية الفقه المالكي" — a multi-course academy. الشرح الصغير is the first course (a tab within the academy). Admin can add new courses with AI-generated content. Certificate has name+grade+date+serial (no mark), serial is year+sequence, public verification works. Quizzes: 20Q/20min lessons, 40Q/40min comprehensive, MCQ+TF only, randomized per attempt.
