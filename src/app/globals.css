@@ -44,74 +44,75 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
-/* Academic palette: dark green primary, gold accent, ivory background */
+/* Academy palette: derived from the new logo
+   primary = dark teal-green (#103030), accent = gold (#d0a020) */
 :root {
   --radius: 0.625rem;
-  --background: #fbf8f0;            /* ivory */
-  --foreground: #1f2a1b;            /* deep ink green */
+  --background: #f7f9f8;            /* soft white-green tint */
+  --foreground: #10201f;            /* near-black ink */
   --card: #ffffff;
-  --card-foreground: #1f2a1b;
+  --card-foreground: #10201f;
   --popover: #ffffff;
-  --popover-foreground: #1f2a1b;
-  --primary: #1f5135;               /* dark maliki green */
-  --primary-foreground: #fbf8f0;
-  --secondary: #efe9d6;             /* light parchment */
-  --secondary-foreground: #3a3320;
-  --muted: #f3efe2;
-  --muted-foreground: #6b6450;
-  --accent: #b08a2e;                /* gold */
-  --accent-foreground: #2a2113;
+  --popover-foreground: #10201f;
+  --primary: #103030;               /* dark teal-green (logo primary) */
+  --primary-foreground: #f7f9f8;
+  --secondary: #e8eee9;             /* light sage */
+  --secondary-foreground: #1c2e2a;
+  --muted: #eef2f0;
+  --muted-foreground: #5a6b65;
+  --accent: #d0a020;                /* gold (logo accent) */
+  --accent-foreground: #1a1407;
   --destructive: #b3261e;
-  --border: #e2dcc8;
-  --input: #e7e1cd;
-  --ring: #b08a2e;
-  --chart-1: #1f5135;
-  --chart-2: #b08a2e;
-  --chart-3: #2a6b4a;
-  --chart-4: #8a6d1f;
-  --chart-5: #c9a24a;
-  --sidebar: #fbf8f0;
-  --sidebar-foreground: #1f2a1b;
-  --sidebar-primary: #1f5135;
-  --sidebar-primary-foreground: #fbf8f0;
-  --sidebar-accent: #efe9d6;
-  --sidebar-accent-foreground: #1f2a1b;
-  --sidebar-border: #e2dcc8;
-  --sidebar-ring: #b08a2e;
+  --border: #d8e0db;
+  --input: #d8e0db;
+  --ring: #d0a020;
+  --chart-1: #103030;
+  --chart-2: #d0a020;
+  --chart-3: #1c4a45;
+  --chart-4: #b08820;
+  --chart-5: #e0c060;
+  --sidebar: #f7f9f8;
+  --sidebar-foreground: #10201f;
+  --sidebar-primary: #103030;
+  --sidebar-primary-foreground: #f7f9f8;
+  --sidebar-accent: #e8eee9;
+  --sidebar-accent-foreground: #10201f;
+  --sidebar-border: #d8e0db;
+  --sidebar-ring: #d0a020;
 }
 
 .dark {
-  --background: #121a12;
-  --foreground: #ecead8;
-  --card: #1a241a;
-  --card-foreground: #ecead8;
-  --popover: #1a241a;
-  --popover-foreground: #ecead8;
-  --primary: #4ea777;
-  --primary-foreground: #0e1410;
-  --secondary: #232c20;
-  --secondary-foreground: #ecead8;
-  --muted: #1d251c;
-  --muted-foreground: #a8a48f;
-  --accent: #c9a24a;
+  --background: #0a1818;
+  --foreground: #e8eee9;
+  --card: #102020;
+  --card-foreground: #e8eee9;
+  --popover: #102020;
+  --popover-foreground: #e8eee9;
+  --primary: #d0a020;
+  --primary-foreground: #0a1818;
+  --secondary: #1a2a28;
+  --secondary-foreground: #e8eee9;
+  --muted: #152522;
+  --muted-foreground: #a8b5af;
+  --accent: #d0a020;
   --accent-foreground: #1a1407;
   --destructive: #ef6b5e;
-  --border: #2a3528;
-  --input: #2a3528;
-  --ring: #c9a24a;
-  --chart-1: #4ea777;
-  --chart-2: #c9a24a;
-  --chart-3: #6fc090;
-  --chart-4: #b08a2e;
-  --chart-5: #d8b85e;
-  --sidebar: #121a12;
-  --sidebar-foreground: #ecead8;
-  --sidebar-primary: #4ea777;
-  --sidebar-primary-foreground: #0e1410;
-  --sidebar-accent: #232c20;
-  --sidebar-accent-foreground: #ecead8;
-  --sidebar-border: #2a3528;
-  --sidebar-ring: #c9a24a;
+  --border: #1f3530;
+  --input: #1f3530;
+  --ring: #d0a020;
+  --chart-1: #d0a020;
+  --chart-2: #1c4a45;
+  --chart-3: #e0c060;
+  --chart-4: #2a6055;
+  --chart-5: #f0e0a0;
+  --sidebar: #0a1818;
+  --sidebar-foreground: #e8eee9;
+  --sidebar-primary: #d0a020;
+  --sidebar-primary-foreground: #0a1818;
+  --sidebar-accent: #1a2a28;
+  --sidebar-accent-foreground: #e8eee9;
+  --sidebar-border: #1f3530;
+  --sidebar-ring: #d0a020;
 }
 
 @layer base {

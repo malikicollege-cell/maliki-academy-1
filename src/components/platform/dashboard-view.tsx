@@ -39,7 +39,7 @@ export function DashboardView({ courseId }: { courseId?: string }) {
   return (
     <div className="container mx-auto px-4 py-8 max-w-5xl">
       {/* Welcome */}
-      <Card className="border-border bg-gradient-to-bl from-primary to-[#163d28] text-primary-foreground overflow-hidden mb-6">
+      <Card className="border-border bg-gradient-to-bl from-primary to-[#0a1818] text-primary-foreground overflow-hidden mb-6">
         <CardContent className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <img src="/academy-logo.jpg" alt="" className="w-14 h-14 rounded-xl object-cover border border-accent/40" />

@@ -24,7 +24,7 @@ export function ResultView({ attemptId }: { attemptId: string }) {
   return (
     <div className="container mx-auto px-4 py-8 max-w-3xl">
       <Card className={`overflow-hidden border-2 ${passed ? "border-primary/50" : "border-destructive/40"}`}>
-        <div className={`${passed ? "bg-gradient-to-bl from-primary to-[#163d28]" : "bg-gradient-to-bl from-destructive/90 to-destructive"} text-primary-foreground p-6 sm:p-8 text-center`}>
+        <div className={`${passed ? "bg-gradient-to-bl from-primary to-[#0a1818]" : "bg-gradient-to-bl from-destructive/90 to-destructive"} text-primary-foreground p-6 sm:p-8 text-center`}>
           <div className="inline-grid place-items-center w-16 h-16 rounded-full bg-primary-foreground/15 mb-3">{passed ? <Trophy className="w-9 h-9" /> : <AlertCircle className="w-9 h-9" />}</div>
           <h1 className="text-2xl sm:text-3xl font-bold mb-1" style={{ fontFamily: "var(--font-amiri), serif" }}>{passed ? "مبروك! اجتزت الاختبار" : "لم تجتز هذه المرة"}</h1>
           <p className="text-primary-foreground/80 text-sm">{isComp ? `الاختبار الشامل — ${a.courseTitle}` : `اختبار درس: ${a.lessonTitle}`}</p>

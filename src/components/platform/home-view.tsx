@@ -24,7 +24,7 @@ export function HomeView() {
   return (
     <div className="container mx-auto px-4 py-8 sm:py-12 max-w-6xl">
       {/* Hero */}
-      <section className="relative overflow-hidden rounded-3xl border border-border bg-gradient-to-bl from-primary/95 via-primary to-[#163d28] text-primary-foreground p-7 sm:p-12 shadow-lg">
+      <section className="relative overflow-hidden rounded-3xl border border-border bg-gradient-to-bl from-primary/95 via-primary to-[#0a1818] text-primary-foreground p-7 sm:p-12 shadow-lg">
         <div className="absolute -left-16 -top-16 w-64 h-64 rounded-full bg-accent/20 blur-3xl" />
         <div className="relative z-10 max-w-3xl">
           <div className="flex items-center gap-4 mb-5">

@@ -127,30 +127,30 @@ export function buildResultEmail(opts: {
     : `نتيجة اختبار الدرس: ${opts.lessonTitle || ""} — أكاديمية الفقه المالكي`;
 
   const html = `
-<div dir="rtl" style="font-family:'Cairo','Segoe UI',Tahoma,sans-serif;background:#fbf8f0;padding:24px;color:#1f2a1b;">
-  <div style="max-width:640px;margin:auto;background:#fff;border:1px solid #e2dcc8;border-radius:14px;overflow:hidden;">
-    <div style="background:#1f5135;color:#fbf8f0;padding:24px 28px;">
+<div dir="rtl" style="font-family:'Cairo','Segoe UI',Tahoma,sans-serif;background:#f7f9f8;padding:24px;color:#10201f;">
+  <div style="max-width:640px;margin:auto;background:#fff;border:1px solid #d8e0db;border-radius:14px;overflow:hidden;">
+    <div style="background:#103030;color:#f7f9f8;padding:24px 28px;">
       <div style="font-size:20px;font-weight:700;">أكاديمية الفقه المالكي</div>
       <div style="opacity:0.85;font-size:13px;margin-top:4px;">${opts.courseTitle}</div>
     </div>
     <div style="padding:28px;">
       <p style="font-size:18px;margin:0 0 8px;">السلام عليكم ورحمة الله وبركاته،</p>
-      <p style="font-size:16px;margin:0 0 14px;">الأخ الكريم/الأخت الكريمة <strong style="color:#1f5135;">${escapeHtml(opts.fullName)}</strong>،</p>
+      <p style="font-size:16px;margin:0 0 14px;">الأخ الكريم/الأخت الكريمة <strong style="color:#103030;">${escapeHtml(opts.fullName)}</strong>،</p>
       <p style="font-size:15px;line-height:1.9;margin:0 0 14px;">
         نهنئكم بإتمام ${isComprehensive ? "الاختبار الشامل للمقرر" : `اختبار الدرس: <strong>${escapeHtml(opts.lessonTitle || "")}</strong>`} واجتيازه بنجاح، نسأل الله أن ينفعكم بما تعلمتم.
       </p>
       <table style="width:100%;border-collapse:collapse;margin:18px 0;font-size:15px;">
-        <tr><td style="padding:10px;background:#f3efe2;font-weight:700;width:40%;">اسم المقرر</td><td style="padding:10px;border:1px solid #e2dcc8;">${escapeHtml(opts.courseTitle)}</td></tr>
-        <tr><td style="padding:10px;background:#f3efe2;font-weight:700;">مرجع الدراسة</td><td style="padding:10px;border:1px solid #e2dcc8;">${escapeHtml(opts.bookTitle)}</td></tr>
-        <tr><td style="padding:10px;background:#f3efe2;font-weight:700;">النتيجة النهائية</td><td style="padding:10px;border:1px solid #e2dcc8;"><strong style="color:#1f5135;">${opts.percentage}%</strong></td></tr>
-        <tr><td style="padding:10px;background:#f3efe2;font-weight:700;">التقدير</td><td style="padding:10px;border:1px solid #e2dcc8;"><strong style="color:#b08a2e;">${escapeHtml(opts.grade)}</strong></td></tr>
-        <tr><td style="padding:10px;background:#f3efe2;font-weight:700;">تاريخ الاختبار</td><td style="padding:10px;border:1px solid #e2dcc8;">${escapeHtml(opts.dateText)}</td></tr>
-        ${isComprehensive ? `<tr><td style="padding:10px;background:#f3efe2;font-weight:700;">رقم الشهادة</td><td style="padding:10px;border:1px solid #e2dcc8;">${escapeHtml(opts.serial)}</td></tr>` : ""}
+        <tr><td style="padding:10px;background:#eef2f0;font-weight:700;width:40%;">اسم المقرر</td><td style="padding:10px;border:1px solid #d8e0db;">${escapeHtml(opts.courseTitle)}</td></tr>
+        <tr><td style="padding:10px;background:#eef2f0;font-weight:700;">مرجع الدراسة</td><td style="padding:10px;border:1px solid #d8e0db;">${escapeHtml(opts.bookTitle)}</td></tr>
+        <tr><td style="padding:10px;background:#eef2f0;font-weight:700;">النتيجة النهائية</td><td style="padding:10px;border:1px solid #d8e0db;"><strong style="color:#103030;">${opts.percentage}%</strong></td></tr>
+        <tr><td style="padding:10px;background:#eef2f0;font-weight:700;">التقدير</td><td style="padding:10px;border:1px solid #d8e0db;"><strong style="color:#d0a020;">${escapeHtml(opts.grade)}</strong></td></tr>
+        <tr><td style="padding:10px;background:#eef2f0;font-weight:700;">تاريخ الاختبار</td><td style="padding:10px;border:1px solid #d8e0db;">${escapeHtml(opts.dateText)}</td></tr>
+        ${isComprehensive ? `<tr><td style="padding:10px;background:#eef2f0;font-weight:700;">رقم الشهادة</td><td style="padding:10px;border:1px solid #d8e0db;">${escapeHtml(opts.serial)}</td></tr>` : ""}
       </table>
       <p style="font-size:15px;line-height:1.9;margin:14px 0 0;">
         تجدون مرفقًا ${isComprehensive ? "شهادة الإتمام بصيغة PDF إضافة إلى " : ""}تقرير النتيجة التفصيلي. بالتوفيق في مسيرتكم العلمية.
       </p>
-      <div style="margin-top:26px;padding-top:16px;border-top:1px solid #e2dcc8;font-size:13px;color:#6b6450;">
+      <div style="margin-top:26px;padding-top:16px;border-top:1px solid #d8e0db;font-size:13px;color:#5a6b65;">
         هذه الرسالة آلية، يُرجى عدم الرد عليها. لأي استفسار تواصلوا مع إدارة الأكاديمية.
       </div>
     </div>
