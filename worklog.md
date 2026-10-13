@@ -428,3 +428,29 @@ Verification:
 
 Stage Summary:
 - Academy identity fully replaced with new logo. Student flow simplified: login → course tabs. Admin can upload new materials (PDF + name + teacher + certificate image) and edit any course's certificate template (including الشرح الصغير).
+
+---
+Task ID: RECOLOR-TO-LOGO
+Agent: main (Z.ai Code)
+Task: Change platform colors to match the new academy logo.
+
+Analysis: Extracted dominant colors from the logo via pixel analysis:
+- Primary: dark teal-green #103030 (logo's main color)
+- Accent: gold #d0a020 (logo's gold elements)
+- Background: white with subtle green tint
+
+Changes:
+- src/app/globals.css: rewrote :root and .dark color systems:
+  - primary: #103030 (was #1f5135)
+  - accent: #d0a020 (was #b08a2e)
+  - background: #f7f9f8 soft white-green (was #fbf8f0 ivory)
+  - secondary/muted/border all shifted to sage-green tints matching the teal primary
+  - dark mode uses gold as primary on dark teal background
+- src/components/platform/{dashboard,home,result}-view.tsx: updated gradient dark color from #163d28 to #0a1818.
+- src/lib/email.ts: updated all hardcoded email template colors (#1f5135→#103030, #b08a2e→#d0a020, #fbf8f0→#f7f9f8, #f3efe2→#eef2f0, #e2dcc8→#d8e0db, #1f2a1b→#10201f, #6b6450→#5a6b65).
+
+Verification (VLM): homepage hero banner = dark green/teal, accent buttons = gold, colors match the logo perfectly. ✅
+Lint clean.
+
+Stage Summary:
+- Platform colors now match the new academy logo: dark teal-green primary (#103030) + gold accent (#d0a020) + soft white-green background. Applied consistently across UI, gradients, and email templates.
