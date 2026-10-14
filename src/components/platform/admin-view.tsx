@@ -237,7 +237,6 @@ function CourseRow({ course }: { course: any }) {
             <Button size="sm" variant="outline" onClick={() => setTab(tab === "edit" ? null : "edit")} className="gap-1"><SettingsIcon className="w-4 h-4" /> بيانات المادة</Button>
             <Button size="sm" variant="outline" onClick={() => setTab(tab === "content" ? null : "content")} className="gap-1"><BookOpen className="w-4 h-4" /> الأبواب والدروس</Button>
             <Button size="sm" variant="outline" onClick={() => setTab(tab === "cert" ? null : "cert")} className="gap-1"><Award className="w-4 h-4" /> الشهادة</Button>
-            <Button size="sm" variant="ghost" onClick={() => setTab(tab === "delete" ? null : "delete")} className="gap-1 text-destructive"><XCircle className="w-4 h-4" /> حذف</Button>
           </div>
         </div>
         {tab === "edit" && (
@@ -254,7 +253,10 @@ function CourseRow({ course }: { course: any }) {
               <Field label="مدة الشامل (د)"><Input type="number" value={editForm.compQuizTime} onChange={(e) => setEditForm({ ...editForm, compQuizTime: Number(e.target.value) })} dir="ltr" /></Field>
             </div>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={editForm.published} onChange={(e) => setEditForm({ ...editForm, published: e.target.checked })} /> منشورة (مرئية للطلاب)</label>
-            <Button size="sm" className="gap-1" onClick={() => saveEdit.mutate()} disabled={saveEdit.isPending}>{saveEdit.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />} حفظ التعديلات</Button>
+            <div className="flex items-center gap-2 pt-2 border-t border-border">
+              <Button size="sm" className="gap-1" onClick={() => saveEdit.mutate()} disabled={saveEdit.isPending}>{saveEdit.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />} حفظ التعديلات</Button>
+              <Button size="sm" variant="destructive" className="gap-1" onClick={() => { if (confirm("تأكيد حذف هذه المادة وجميع أبوابها ودروسها وأسئلتها؟ لا يمكن التراجع.")) del.mutate(); }} disabled={del.isPending}>{del.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <XCircle className="w-4 h-4" />} حذف المادة</Button>
+            </div>
           </div>
         )}
         {tab === "content" && <ContentEditor courseId={course.id} />}
@@ -264,12 +266,6 @@ function CourseRow({ course }: { course: any }) {
             {certFile && <p className="text-xs text-muted-foreground">المحدد: {certFile.name}</p>}
             <Button size="sm" className="gap-1" onClick={() => uploadTpl.mutate()} disabled={uploadTpl.isPending || !certFile}>{uploadTpl.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Award className="w-4 h-4" />} رفع صورة الشهادة</Button>
             <p className="text-xs text-muted-foreground">سيُستبدل قالب الشهادة لهذه المادة.</p>
-          </div>
-        )}
-        {tab === "delete" && (
-          <div className="mt-3 pt-3 border-t border-border space-y-2">
-            <p className="text-sm text-destructive">هل أنت متأكد من حذف هذه المادة وجميع أبوابها ودروسها وأسئلتها؟ لا يمكن التراجع.</p>
-            <Button size="sm" variant="destructive" className="gap-1" onClick={() => { if (confirm("تأكيد الحذف؟")) del.mutate(); }} disabled={del.isPending}>{del.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <XCircle className="w-4 h-4" />} تأكيد الحذف</Button>
           </div>
         )}
       </CardContent>
