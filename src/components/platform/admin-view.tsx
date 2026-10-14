@@ -136,9 +136,18 @@ function CoursesTab() {
         const cfd = new FormData(); cfd.append("courseId", courseId); cfd.append("file", genCertFile);
         await fetch("/api/admin/courses/template", { method: "POST", body: cfd });
       }
+      // If manual mode: create chapters + empty lessons only (no AI generation)
+      if (genForm.autoGenerate === false) {
+        for (let i = 0; i < genForm.chapters.length; i++) {
+          const ch = genForm.chapters[i];
+          await api("/api/admin/lessons", { method: "POST", body: JSON.stringify({ type: "chapter", courseId, title: ch.title || `الباب ${i + 1}`, order: i + 1 }) });
+        }
+        return { ok: true, manual: true };
+      }
+      // Auto mode: AI generates full content + questions
       return api("/api/admin/courses/generate", { method: "POST", body: JSON.stringify({ courseId, chapters: genForm.chapters }) });
     },
-    onSuccess: () => { toast.success("تم إنشاء المادة وتوليد المحتوى."); qc.invalidateQueries({ queryKey: ["admin-courses"] }); setMode(null); setGenForm({ title: "", subtitle: "", bookTitle: "", bookAuthor: "", published: true, passThreshold: 50, lessonQuizCount: 20, lessonQuizTime: 20, compQuizCount: 40, compQuizTime: 40, chapters: [{ title: "", lessonTitle: "" }] }); setGenCertFile(null); },
+    onSuccess: () => { toast.success("تم إنشاء المادة."); qc.invalidateQueries({ queryKey: ["admin-courses"] }); setMode(null); setGenForm({ title: "", subtitle: "", bookTitle: "", bookAuthor: "", published: true, passThreshold: 50, lessonQuizCount: 20, lessonQuizTime: 20, compQuizCount: 40, compQuizTime: 40, autoGenerate: true, chapters: [{ title: "", lessonTitle: "" }] }); setGenCertFile(null); },
     onError: (e: Error) => toast.error(e.message),
   });
 
@@ -209,8 +218,31 @@ function CoursesTab() {
               ))}
               <Button variant="outline" size="sm" onClick={() => setGenForm({ ...genForm, chapters: [...genForm.chapters, { title: "", lessonTitle: "" }] })}>+ إضافة باب</Button>
             </div>
-            <Button className="gap-2" onClick={() => gen.mutate()} disabled={gen.isPending || !genForm.title || !genForm.bookTitle || genForm.chapters.length === 0}>{gen.isPending ? <><Loader2 className="w-4 h-4 animate-spin" /> جارٍ التوليد...</> : <><Sparkles className="w-4 h-4" /> توليد المادة والمحتوى</>}</Button>
-            <p className="text-xs text-muted-foreground">سيُنشئ النظام المادة بكل الإعدادات المحددة، ويولّد الأبواب والدروس بشروحات تفصيلية، مع {genForm.lessonQuizCount} سؤالًا لكل درس و{genForm.compQuizCount} سؤالًا للامتحان الشامل آليًا.</p>
+
+            {/* Mode toggle: auto-generate vs manual-empty */}
+            <div className="space-y-2 pt-2 border-t border-border">
+              <Label>طريقة إنشاء المحتوى</Label>
+              <div className="grid sm:grid-cols-2 gap-2">
+                <button type="button" onClick={() => setGenForm({ ...genForm, autoGenerate: true })} className={`text-right rounded-lg border p-3 transition-colors ${genForm.autoGenerate !== false ? "border-primary bg-primary/5" : "border-border hover:bg-muted/50"}`}>
+                  <div className="font-bold text-sm text-primary flex items-center gap-1.5"><Sparkles className="w-4 h-4" /> توليد تلقائي</div>
+                  <p className="text-xs text-muted-foreground mt-1">يولّد الشرح التفصيلي والأهداف والمفردات والخلاصة والأسئلة لكل درس آليًا عبر الذكاء الاصطناعي.</p>
+                </button>
+                <button type="button" onClick={() => setGenForm({ ...genForm, autoGenerate: false })} className={`text-right rounded-lg border p-3 transition-colors ${genForm.autoGenerate === false ? "border-primary bg-primary/5" : "border-border hover:bg-muted/50"}`}>
+                  <div className="font-bold text-sm text-primary flex items-center gap-1.5"><BookOpen className="w-4 h-4" /> إنشاء فارغة (تحرير يدوي)</div>
+                  <p className="text-xs text-muted-foreground mt-1">ينشئ المادة والأبواب والدروس فارغة. تضيف لاحقًا الشرح والنصوص والأسئلة يدويًا من تبويب «الأبواب والدروس».</p>
+                </button>
+              </div>
+            </div>
+
+            {genForm.autoGenerate === false ? (
+              <Button className="gap-2" onClick={() => gen.mutate()} disabled={gen.isPending || !genForm.title || !genForm.bookTitle || genForm.chapters.length === 0}>{gen.isPending ? <><Loader2 className="w-4 h-4 animate-spin" /> جارٍ الإنشاء...</> : <><BookOpen className="w-4 h-4" /> إنشاء المادة (فارغة)</>}</Button>
+            ) : (
+              <Button className="gap-2" onClick={() => gen.mutate()} disabled={gen.isPending || !genForm.title || !genForm.bookTitle || genForm.chapters.length === 0}>{gen.isPending ? <><Loader2 className="w-4 h-4 animate-spin" /> جارٍ التوليد...</> : <><Sparkles className="w-4 h-4" /> توليد المادة والمحتوى</>}</Button>
+            )}
+            {genForm.autoGenerate === false
+              ? <p className="text-xs text-muted-foreground">سيُنشئ المادة والأبواب والدروس بعناوينها فقط (بدون محتوى). بعد الإنشاء، اضغط «الأبواب والدروس» بجانب المادة لتحرير كل درس: العنوان، الأهداف، التمهيد، معاني المفردات، النص المراد شرحه، الشرح التفصيلي، الخلاصة، الخاتمة، ثم أضف الأسئلة.</p>
+              : <p className="text-xs text-muted-foreground">سيُنشئ النظام المادة بكل الإعدادات المحددة، ويولّد الأبواب والدروس بشروحات تفصيلية، مع {genForm.lessonQuizCount} سؤالًا لكل درس و{genForm.compQuizCount} سؤالًا للامتحان الشامل آليًا.</p>
+            }
           </CardContent>
         </Card>
       )}
