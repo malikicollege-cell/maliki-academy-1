@@ -125,14 +125,20 @@ function CoursesTab() {
   });
 
   // Manual form
-  const [genForm, setGenForm] = useState({ title: "", subtitle: "", bookTitle: "", bookAuthor: "", chapters: [{ title: "", lessonTitle: "" }] });
+  const [genForm, setGenForm] = useState<any>({ title: "", subtitle: "", bookTitle: "", bookAuthor: "", published: true, passThreshold: 50, lessonQuizCount: 20, lessonQuizTime: 20, compQuizCount: 40, compQuizTime: 40, chapters: [{ title: "", lessonTitle: "" }] });
+  const [genCertFile, setGenCertFile] = useState<File | null>(null);
   const gen = useMutation({
     mutationFn: async () => {
-      const create = await api("/api/admin/courses", { method: "POST", body: JSON.stringify({ title: genForm.title, subtitle: genForm.subtitle, bookTitle: genForm.bookTitle, bookAuthor: genForm.bookAuthor }) });
+      const create = await api("/api/admin/courses", { method: "POST", body: JSON.stringify({ title: genForm.title, subtitle: genForm.subtitle, bookTitle: genForm.bookTitle, bookAuthor: genForm.bookAuthor, published: genForm.published, passThreshold: genForm.passThreshold, lessonQuizCount: genForm.lessonQuizCount, lessonQuizTime: genForm.lessonQuizTime, compQuizCount: genForm.compQuizCount, compQuizTime: genForm.compQuizTime }) });
       const courseId = (create as any).course.id;
+      // Upload certificate template if provided
+      if (genCertFile) {
+        const cfd = new FormData(); cfd.append("courseId", courseId); cfd.append("file", genCertFile);
+        await fetch("/api/admin/courses/template", { method: "POST", body: cfd });
+      }
       return api("/api/admin/courses/generate", { method: "POST", body: JSON.stringify({ courseId, chapters: genForm.chapters }) });
     },
-    onSuccess: () => { toast.success("تم إنشاء المادة وتوليد المحتوى."); qc.invalidateQueries({ queryKey: ["admin-courses"] }); setMode(null); },
+    onSuccess: () => { toast.success("تم إنشاء المادة وتوليد المحتوى."); qc.invalidateQueries({ queryKey: ["admin-courses"] }); setMode(null); setGenForm({ title: "", subtitle: "", bookTitle: "", bookAuthor: "", published: true, passThreshold: 50, lessonQuizCount: 20, lessonQuizTime: 20, compQuizCount: 40, compQuizTime: 40, chapters: [{ title: "", lessonTitle: "" }] }); setGenCertFile(null); },
     onError: (e: Error) => toast.error(e.message),
   });
 
@@ -175,22 +181,36 @@ function CoursesTab() {
         <Card className="border-border"><CardHeader><CardTitle className="text-base text-primary">إضافة مادة يدويًا</CardTitle></CardHeader>
           <CardContent className="space-y-3">
             <div className="grid sm:grid-cols-2 gap-3">
-              <Field label="عنوان المادة"><Input value={genForm.title} onChange={(e) => setGenForm({ ...genForm, title: e.target.value })} /></Field>
-              <Field label="العنوان الفرعي"><Input value={genForm.subtitle} onChange={(e) => setGenForm({ ...genForm, subtitle: e.target.value })} /></Field>
-              <Field label="اسم الكتاب"><Input value={genForm.bookTitle} onChange={(e) => setGenForm({ ...genForm, bookTitle: e.target.value })} /></Field>
-              <Field label="المؤلف"><Input value={genForm.bookAuthor} onChange={(e) => setGenForm({ ...genForm, bookAuthor: e.target.value })} /></Field>
+              <Field label="عنوان المادة *"><Input value={genForm.title} onChange={(e) => setGenForm({ ...genForm, title: e.target.value })} /></Field>
+              <Field label="العنوان الفرعي / المدرس"><Input value={genForm.subtitle} onChange={(e) => setGenForm({ ...genForm, subtitle: e.target.value })} placeholder="مثال: المجلد الثاني" /></Field>
+              <Field label="اسم الكتاب *"><Input value={genForm.bookTitle} onChange={(e) => setGenForm({ ...genForm, bookTitle: e.target.value })} /></Field>
+              <Field label="المدرس/المؤلف"><Input value={genForm.bookAuthor} onChange={(e) => setGenForm({ ...genForm, bookAuthor: e.target.value })} placeholder="اسم الشيخ/المؤلف" /></Field>
+              <Field label="نسبة النجاح %"><Input type="number" value={genForm.passThreshold} onChange={(e) => setGenForm({ ...genForm, passThreshold: Number(e.target.value) })} dir="ltr" /></Field>
+              <Field label="عدد أسئلة الدرس"><Input type="number" value={genForm.lessonQuizCount} onChange={(e) => setGenForm({ ...genForm, lessonQuizCount: Number(e.target.value) })} dir="ltr" /></Field>
+              <Field label="مدة اختبار الدرس (د)"><Input type="number" value={genForm.lessonQuizTime} onChange={(e) => setGenForm({ ...genForm, lessonQuizTime: Number(e.target.value) })} dir="ltr" /></Field>
+              <Field label="عدد أسئلة الشامل"><Input type="number" value={genForm.compQuizCount} onChange={(e) => setGenForm({ ...genForm, compQuizCount: Number(e.target.value) })} dir="ltr" /></Field>
+              <Field label="مدة الشامل (د)"><Input type="number" value={genForm.compQuizTime} onChange={(e) => setGenForm({ ...genForm, compQuizTime: Number(e.target.value) })} dir="ltr" /></Field>
             </div>
-            <div className="space-y-2">
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={genForm.published} onChange={(e) => setGenForm({ ...genForm, published: e.target.checked })} /> منشورة (مرئية للطلاب)</label>
+
+            <Field label="صورة الشهادة التي ستصدر (اختياري)">
+              <Input type="file" accept="image/jpeg,image/png,image/jpg" onChange={(e) => setGenCertFile(e.target.files?.[0] || null)} />
+            </Field>
+            {genCertFile && <p className="text-xs text-muted-foreground">المحدد: {genCertFile.name}</p>}
+
+            <div className="space-y-2 pt-2 border-t border-border">
               <Label>الأبواب والدروس</Label>
               {genForm.chapters.map((ch, i) => (
-                <div key={i} className="grid sm:grid-cols-2 gap-2 items-end">
+                <div key={i} className="grid sm:grid-cols-[1fr_1fr_auto] gap-2 items-end">
                   <Field label={`الباب ${i + 1}`}><Input value={ch.title} onChange={(e) => { const c = [...genForm.chapters]; c[i] = { ...c[i], title: e.target.value }; setGenForm({ ...genForm, chapters: c }); }} /></Field>
                   <Field label="عنوان الدرس"><Input value={ch.lessonTitle} onChange={(e) => { const c = [...genForm.chapters]; c[i] = { ...c[i], lessonTitle: e.target.value }; setGenForm({ ...genForm, chapters: c }); }} /></Field>
+                  <Button size="sm" variant="ghost" className="text-destructive mb-1" onClick={() => setGenForm({ ...genForm, chapters: genForm.chapters.filter((_: any, j: number) => j !== i) })}><XCircle className="w-4 h-4" /></Button>
                 </div>
               ))}
               <Button variant="outline" size="sm" onClick={() => setGenForm({ ...genForm, chapters: [...genForm.chapters, { title: "", lessonTitle: "" }] })}>+ إضافة باب</Button>
             </div>
-            <Button className="gap-2" onClick={() => gen.mutate()} disabled={gen.isPending || !genForm.title || !genForm.bookTitle || genForm.chapters.length === 0}>{gen.isPending ? <><Loader2 className="w-4 h-4 animate-spin" /> جارٍ التوليد...</> : <><Sparkles className="w-4 h-4" /> توليد</>}</Button>
+            <Button className="gap-2" onClick={() => gen.mutate()} disabled={gen.isPending || !genForm.title || !genForm.bookTitle || genForm.chapters.length === 0}>{gen.isPending ? <><Loader2 className="w-4 h-4 animate-spin" /> جارٍ التوليد...</> : <><Sparkles className="w-4 h-4" /> توليد المادة والمحتوى</>}</Button>
+            <p className="text-xs text-muted-foreground">سيُنشئ النظام المادة بكل الإعدادات المحددة، ويولّد الأبواب والدروس بشروحات تفصيلية، مع {genForm.lessonQuizCount} سؤالًا لكل درس و{genForm.compQuizCount} سؤالًا للامتحان الشامل آليًا.</p>
           </CardContent>
         </Card>
       )}
