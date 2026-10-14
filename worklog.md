@@ -477,3 +477,30 @@ Verification:
 
 Stage Summary:
 - PDF analysis now truly reads the book (pdftotext for digital PDFs, vision-OCR for scanned PDFs) and uses the content to generate lessons + questions. Every course has edit/certificate/delete options available.
+
+---
+Task ID: FIX-UPLOAD + FULL-EDIT
+Agent: main (Z.ai Code)
+Task: Fix material upload (was 405) + make course edit include ALL edits (settings, chapters, lessons, content).
+
+Fix 1: Upload route was missing (dir not created). Created src/app/api/admin/courses/upload/route.ts — accepts multipart (file + title + teacher + bookTitle + subtitle), saves PDF to uploads/, returns filePath. Verified: POST returns 200 with filePath.
+
+Fix 2: Full course editing — each course now has 4 buttons:
+- "بيانات المادة": edit title, subtitle, bookTitle, bookAuthor, published, passThreshold, lessonQuizCount, lessonQuizTime, compQuizCount, compQuizTime.
+- "الأبواب والدروس": ContentEditor — add/edit/delete chapters, add/edit/delete lessons, edit full lesson content (title, intro, content markdown, summary, reference).
+- "الشهادة": replace certificate template image.
+- "حذف": delete course.
+
+New APIs:
+- GET/POST /api/admin/lessons (list lessons+chapters; create chapter or lesson)
+- GET/PATCH/DELETE /api/admin/lessons/[id] (get/update/delete single lesson)
+- PATCH/DELETE /api/admin/chapters (update/delete chapter)
+- PATCH /api/admin/courses/[id] already supports all course fields.
+
+Verification:
+- Upload PDF: 200, file saved. ✅
+- Admin lessons list: 6 chapters + 6 lessons. ✅
+- Lint clean.
+
+Stage Summary:
+- Material upload works. Course editing now covers ALL aspects: settings (title/teacher/book/threshold/quiz counts/times), chapters (add/edit/delete), lessons (add/edit full content/delete), certificate template, and delete.
