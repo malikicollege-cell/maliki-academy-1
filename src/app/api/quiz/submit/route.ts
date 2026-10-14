@@ -88,7 +88,7 @@ export async function POST(req: NextRequest) {
   if (attempt.examType === "COMPREHENSIVE" && passed) {
     const existing = await db.certificate.findUnique({ where: { attemptId: attempt.id } });
     if (!existing) {
-      const { serial, seqNum } = await genSerial();
+      const { serial, seqNum } = await genSerial(attempt.course.serialPrefix);
       const grade = gradeForPercentage(percentage, settings.gradeScaleParsed);
       const dateText = formatArabicDate();
       const cert = await db.certificate.create({

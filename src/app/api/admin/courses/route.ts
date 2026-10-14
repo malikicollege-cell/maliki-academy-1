@@ -19,6 +19,7 @@ export async function POST(req: NextRequest) {
     passThreshold: body.passThreshold ?? 50,
     lessonQuizCount: body.lessonQuizCount ?? 20, lessonQuizTime: body.lessonQuizTime ?? 20,
     compQuizCount: body.compQuizCount ?? 40, compQuizTime: body.compQuizTime ?? 40,
+    serialPrefix: body.serialPrefix || "MF",
   }});
   return NextResponse.json({ course: c });
 }

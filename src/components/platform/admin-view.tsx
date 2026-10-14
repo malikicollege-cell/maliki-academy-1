@@ -125,11 +125,11 @@ function CoursesTab() {
   });
 
   // Manual form
-  const [genForm, setGenForm] = useState<any>({ title: "", subtitle: "", bookTitle: "", bookAuthor: "", published: true, passThreshold: 50, lessonQuizCount: 20, lessonQuizTime: 20, compQuizCount: 40, compQuizTime: 40, chapters: [{ title: "", lessonTitle: "" }] });
+  const [genForm, setGenForm] = useState<any>({ title: "", subtitle: "", bookTitle: "", bookAuthor: "", published: true, passThreshold: 50, lessonQuizCount: 20, lessonQuizTime: 20, compQuizCount: 40, compQuizTime: 40, serialPrefix: "MF", autoGenerate: true, chapters: [{ title: "", lessonTitle: "" }] });
   const [genCertFile, setGenCertFile] = useState<File | null>(null);
   const gen = useMutation({
     mutationFn: async () => {
-      const create = await api("/api/admin/courses", { method: "POST", body: JSON.stringify({ title: genForm.title, subtitle: genForm.subtitle, bookTitle: genForm.bookTitle, bookAuthor: genForm.bookAuthor, published: genForm.published, passThreshold: genForm.passThreshold, lessonQuizCount: genForm.lessonQuizCount, lessonQuizTime: genForm.lessonQuizTime, compQuizCount: genForm.compQuizCount, compQuizTime: genForm.compQuizTime }) });
+      const create = await api("/api/admin/courses", { method: "POST", body: JSON.stringify({ title: genForm.title, subtitle: genForm.subtitle, bookTitle: genForm.bookTitle, bookAuthor: genForm.bookAuthor, published: genForm.published, passThreshold: genForm.passThreshold, lessonQuizCount: genForm.lessonQuizCount, lessonQuizTime: genForm.lessonQuizTime, compQuizCount: genForm.compQuizCount, compQuizTime: genForm.compQuizTime, serialPrefix: genForm.serialPrefix }) });
       const courseId = (create as any).course.id;
       // Upload certificate template if provided
       if (genCertFile) {
@@ -206,6 +206,10 @@ function CoursesTab() {
               <Input type="file" accept="image/jpeg,image/png,image/jpg" onChange={(e) => setGenCertFile(e.target.files?.[0] || null)} />
             </Field>
             {genCertFile && <p className="text-xs text-muted-foreground">المحدد: {genCertFile.name}</p>}
+            <Field label="رمز التحقق للمادة (بادئة أرقام الشهادات)">
+              <Input value={genForm.serialPrefix} onChange={(e) => setGenForm({ ...genForm, serialPrefix: e.target.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4) })} dir="ltr" placeholder="مثال: MF للفقه، AQ للعقيدة" maxLength={4} />
+            </Field>
+            <p className="text-xs text-muted-foreground">كل شهادة تصدر من هذه المادة ستبدأ بهذا الرمز. مثال: <strong dir="ltr">{genForm.serialPrefix || "MF"}-2026-000001</strong></p>
 
             <div className="space-y-2 pt-2 border-t border-border">
               <Label>الأبواب والدروس</Label>
@@ -259,7 +263,7 @@ function CourseRow({ course }: { course: any }) {
   const qc = useQueryClient();
   const [tab, setTab] = useState<null | "edit" | "cert" | "content" | "delete">(null);
   const [certFile, setCertFile] = useState<File | null>(null);
-  const [editForm, setEditForm] = useState<any>({ title: course.title, subtitle: course.subtitle || "", bookTitle: course.bookTitle || "", bookAuthor: course.bookAuthor || "", published: course.published, passThreshold: course.passThreshold ?? 50, lessonQuizCount: course.lessonQuizCount ?? 20, lessonQuizTime: course.lessonQuizTime ?? 20, compQuizCount: course.compQuizCount ?? 40, compQuizTime: course.compQuizTime ?? 40 });
+  const [editForm, setEditForm] = useState<any>({ title: course.title, subtitle: course.subtitle || "", bookTitle: course.bookTitle || "", bookAuthor: course.bookAuthor || "", published: course.published, passThreshold: course.passThreshold ?? 50, lessonQuizCount: course.lessonQuizCount ?? 20, lessonQuizTime: course.lessonQuizTime ?? 20, compQuizCount: course.compQuizCount ?? 40, compQuizTime: course.compQuizTime ?? 40, serialPrefix: course.serialPrefix || "MF" });
   const uploadTpl = useMutation({
     mutationFn: async () => { if (!certFile) throw new Error("اختر صورة."); const fd = new FormData(); fd.append("courseId", course.id); fd.append("file", certFile); const res = await fetch("/api/admin/courses/template", { method: "POST", body: fd }); const d = await res.json(); if (!res.ok) throw new Error(d.error || "فشل الرفع."); return d; },
     onSuccess: () => { toast.success("تم تحديث صورة الشهادة."); qc.invalidateQueries({ queryKey: ["admin-courses"] }); setTab(null); setCertFile(null); },
@@ -313,11 +317,21 @@ function CourseRow({ course }: { course: any }) {
         )}
         {tab === "content" && <ContentEditor courseId={course.id} />}
         {tab === "cert" && (
-          <div className="mt-3 pt-3 border-t border-border space-y-2">
+          <div className="mt-3 pt-3 border-t border-border space-y-3">
+            {/* Certificate template image */}
             <Field label="صورة الشهادة الجديدة (JPG/PNG)"><Input type="file" accept="image/jpeg,image/png,image/jpg" onChange={(e) => setCertFile(e.target.files?.[0] || null)} /></Field>
             {certFile && <p className="text-xs text-muted-foreground">المحدد: {certFile.name}</p>}
             <Button size="sm" className="gap-1" onClick={() => uploadTpl.mutate()} disabled={uploadTpl.isPending || !certFile}>{uploadTpl.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Award className="w-4 h-4" />} رفع صورة الشهادة</Button>
             <p className="text-xs text-muted-foreground">سيُستبدل قالب الشهادة لهذه المادة.</p>
+
+            {/* Serial prefix */}
+            <div className="pt-2 border-t border-border space-y-2">
+              <Field label="رمز التحقق للمادة (بادئة أرقام الشهادات)">
+                <Input value={editForm.serialPrefix} onChange={(e) => setEditForm({ ...editForm, serialPrefix: e.target.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4) })} dir="ltr" placeholder="مثال: MF للفقه المالكي، AQ للعقيدة، FQ للفقه" maxLength={4} />
+              </Field>
+              <p className="text-xs text-muted-foreground">كل شهادة تصدر من هذه المادة ستبدأ بهذا الرمز متبوعًا بالسنة ورقم تسلسلي. مثال: <strong dir="ltr">{editForm.serialPrefix || "MF"}-2026-000001</strong>. كل مادة لها تسلسل مستقل مختلف عن غيرها.</p>
+              <Button size="sm" variant="outline" className="gap-1" onClick={() => saveEdit.mutate()} disabled={saveEdit.isPending}>{saveEdit.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />} حفظ رمز التحقق</Button>
+            </div>
           </div>
         )}
       </CardContent>

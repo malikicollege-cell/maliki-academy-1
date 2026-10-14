@@ -42,17 +42,19 @@ export function isPass(percentage: number, threshold: number): boolean {
   return percentage > threshold;
 }
 
-// Generate a unique certificate serial: MF-YYYY-NNNNNN
-// where NNNNNN is a zero-padded sequential number within the year.
-export async function genSerial(): Promise<{ serial: string; seqNum: number }> {
+// Generate a unique certificate serial using the course's serial prefix.
+// Format: {PREFIX}-YYYY-NNNNNN  (e.g. AQ-2026-000001 for مادة العقيدة)
+// Each course has its own prefix and its own sequence counter.
+export async function genSerial(prefix: string = "MF"): Promise<{ serial: string; seqNum: number }> {
   const year = new Date().getFullYear();
-  // Find the highest seqNum for this year's certificates.
+  const cleanPrefix = (prefix || "MF").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4) || "MF";
+  // Find the highest seqNum for this prefix+year's certificates.
   const last = await db.certificate.findFirst({
-    where: { serial: { startsWith: `MF-${year}-` } },
+    where: { serial: { startsWith: `${cleanPrefix}-${year}-` } },
     orderBy: { seqNum: "desc" },
     select: { seqNum: true },
   });
   const seqNum = (last?.seqNum ?? 0) + 1;
-  const serial = `MF-${year}-${String(seqNum).padStart(6, "0")}`;
+  const serial = `${cleanPrefix}-${year}-${String(seqNum).padStart(6, "0")}`;
   return { serial, seqNum };
 }

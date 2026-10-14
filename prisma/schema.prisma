@@ -43,6 +43,7 @@ model Course {
   lessonQuizTime   Int   @default(20)  // minutes
   compQuizCount    Int   @default(40)  // questions per comprehensive exam
   compQuizTime     Int   @default(40)  // minutes
+  serialPrefix     String  @default("MF") // certificate serial prefix for this course (e.g. MF, AQ, FQ)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
