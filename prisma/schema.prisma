@@ -80,6 +80,8 @@ model Lesson {
   content    String   // Markdown body (detailed explanation)
   terms      String   // JSON: [{term, definition}]
   summary    String
+  sourceText String   @default("") // النص المراد شرحه (إن وجد)
+  conclusion String   @default("") // الخاتمة
   reference  String?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt

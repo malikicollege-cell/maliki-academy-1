@@ -17,7 +17,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const { id } = await params;
   const body = await req.json().catch(() => ({}));
   const data: Record<string, unknown> = {};
-  for (const k of ["title", "intro", "content", "summary", "reference"]) if (k in body) data[k] = body[k];
+  for (const k of ["title", "intro", "content", "summary", "sourceText", "conclusion", "reference"]) if (k in body) data[k] = body[k];
   if (Array.isArray(body.objectives)) data.objectives = JSON.stringify(body.objectives);
   if (Array.isArray(body.terms)) data.terms = JSON.stringify(body.terms);
   const lesson = await db.lesson.update({ where: { id }, data });

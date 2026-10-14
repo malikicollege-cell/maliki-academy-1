@@ -23,6 +23,8 @@ export async function GET(
       content: lesson.content,
       terms: safeParse(lesson.terms, []),
       summary: lesson.summary,
+      sourceText: lesson.sourceText || "",
+      conclusion: lesson.conclusion || "",
       chapterTitle: lesson.chapter.title,
       courseId: lesson.courseId,
       order: lesson.order,

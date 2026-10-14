@@ -306,18 +306,79 @@ function LessonEditor({ lessonId, courseId, onDone }: { lessonId: string; course
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["admin-lesson", lessonId], queryFn: () => api<{ lesson: any }>(`/api/admin/lessons/${lessonId}`) });
   const [form, setForm] = useState<any>(null);
-  const save = useMutation({ mutationFn: () => api(`/api/admin/lessons/${lessonId}`, { method: "PATCH", body: JSON.stringify(form) }), onSuccess: () => { toast.success("حُفظ الدرس."); qc.invalidateQueries({ queryKey: ["admin-lesson", lessonId] }); onDone(); }, onError: (e: Error) => toast.error(e.message) });
+  const save = useMutation({ mutationFn: () => api(`/api/admin/lessons/${lessonId}`, { method: "PATCH", body: JSON.stringify(form) }), onSuccess: () => { toast.success("حُفظ الدرس."); qc.invalidateQueries({ queryKey: ["admin-lesson", lessonId] }); }, onError: (e: Error) => toast.error(e.message) });
   const del = useMutation({ mutationFn: () => api(`/api/admin/lessons/${lessonId}`, { method: "DELETE" }), onSuccess: () => { toast.success("حُذف الدرس."); qc.invalidateQueries({ queryKey: ["admin-lessons", courseId] }); onDone(); }, onError: (e: Error) => toast.error(e.message) });
   if (isLoading || !data) return <div className="py-2"><Loader2 className="w-4 h-4 animate-spin" /></div>;
-  if (!form) { const l = data.lesson; setForm({ title: l.title, intro: l.intro, content: l.content, summary: l.summary, reference: l.reference || "", objectives: JSON.parse(l.objectives || "[]"), terms: JSON.parse(l.terms || "[]") }); return null; }
+  if (!form) {
+    const l = data.lesson;
+    setForm({
+      title: l.title,
+      objectives: JSON.parse(l.objectives || "[]"),
+      intro: l.intro,
+      terms: JSON.parse(l.terms || "[]"),
+      sourceText: l.sourceText || "",
+      content: l.content,
+      summary: l.summary,
+      conclusion: l.conclusion || "",
+      reference: l.reference || "",
+    });
+    return null;
+  }
+  const set = (k: string, v: any) => setForm((p: any) => ({ ...p, [k]: v }));
   return (
-    <div className="mt-2 p-3 rounded-lg border border-primary/30 bg-background space-y-2">
-      <Field label="عنوان الدرس"><Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
-      <Field label="التمهيد"><Textarea rows={3} value={form.intro} onChange={(e) => setForm({ ...form, intro: e.target.value })} /></Field>
-      <Field label="الشرح (Markdown)"><Textarea rows={10} value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} className="font-mono text-xs" dir="rtl" /></Field>
-      <Field label="الخلاصة (Markdown)"><Textarea rows={4} value={form.summary} onChange={(e) => setForm({ ...form, summary: e.target.value })} /></Field>
-      <Field label="المرجع"><Input value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} /></Field>
-      <div className="flex gap-2"><Button size="sm" className="gap-1" onClick={() => save.mutate()} disabled={save.isPending}>{save.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />} حفظ</Button><Button size="sm" variant="ghost" onClick={onDone}>إلغاء</Button><Button size="sm" variant="ghost" className="text-destructive" onClick={() => { if (confirm("حذف الدرس؟")) del.mutate(); }}>حذف الدرس</Button></div>
+    <div className="mt-2 p-3 rounded-lg border border-primary/30 bg-background space-y-3 max-h-[60vh] overflow-y-auto custom-scroll">
+      {/* العنوان */}
+      <Field label="عنوان الدرس"><Input value={form.title} onChange={(e) => set("title", e.target.value)} /></Field>
+
+      {/* الأهداف التعليمية */}
+      <div className="space-y-1.5">
+        <Label className="text-xs text-muted-foreground">الأهداف التعليمية</Label>
+        {form.objectives.map((obj: string, i: number) => (
+          <div key={i} className="flex gap-2">
+            <Input value={obj} onChange={(e) => { const a = [...form.objectives]; a[i] = e.target.value; set("objectives", a); }} className="text-sm" />
+            <Button size="sm" variant="ghost" className="text-destructive shrink-0" onClick={() => set("objectives", form.objectives.filter((_: any, j: number) => j !== i))}><XCircle className="w-4 h-4" /></Button>
+          </div>
+        ))}
+        <Button size="sm" variant="outline" onClick={() => set("objectives", [...form.objectives, ""])}>+ إضافة هدف</Button>
+      </div>
+
+      {/* التمهيد */}
+      <Field label="التمهيد"><Textarea rows={3} value={form.intro} onChange={(e) => set("intro", e.target.value)} /></Field>
+
+      {/* معاني المفردات */}
+      <div className="space-y-1.5">
+        <Label className="text-xs text-muted-foreground">معاني المفردات</Label>
+        {form.terms.map((t: any, i: number) => (
+          <div key={i} className="grid sm:grid-cols-[1fr_2fr_auto] gap-2 items-end">
+            <Field label={`المفردة ${i + 1}`}><Input value={t.term} onChange={(e) => { const a = [...form.terms]; a[i] = { ...a[i], term: e.target.value }; set("terms", a); }} className="text-sm" /></Field>
+            <Field label="المعنى"><Input value={t.definition} onChange={(e) => { const a = [...form.terms]; a[i] = { ...a[i], definition: e.target.value }; set("terms", a); }} className="text-sm" /></Field>
+            <Button size="sm" variant="ghost" className="text-destructive" onClick={() => set("terms", form.terms.filter((_: any, j: number) => j !== i))}><XCircle className="w-4 h-4" /></Button>
+          </div>
+        ))}
+        <Button size="sm" variant="outline" onClick={() => set("terms", [...form.terms, { term: "", definition: "" }])}>+ إضافة مفردة</Button>
+      </div>
+
+      {/* النص المراد شرحه */}
+      <Field label="النص المراد شرحه (إن وجد)"><Textarea rows={4} value={form.sourceText} onChange={(e) => set("sourceText", e.target.value)} placeholder="النص الأصلي من الكتاب إن وُجد" /></Field>
+
+      {/* الشرح التفصيلي */}
+      <Field label="الشرح التفصيلي (Markdown)"><Textarea rows={12} value={form.content} onChange={(e) => set("content", e.target.value)} className="font-mono text-xs" dir="rtl" /></Field>
+
+      {/* الخلاصة */}
+      <Field label="الخلاصة (Markdown)"><Textarea rows={4} value={form.summary} onChange={(e) => set("summary", e.target.value)} /></Field>
+
+      {/* الخاتمة */}
+      <Field label="الخاتمة"><Textarea rows={3} value={form.conclusion} onChange={(e) => set("conclusion", e.target.value)} /></Field>
+
+      {/* المرجع */}
+      <Field label="المرجع"><Input value={form.reference} onChange={(e) => set("reference", e.target.value)} /></Field>
+
+      {/* Actions */}
+      <div className="flex gap-2 pt-2 border-t border-border sticky bottom-0 bg-background">
+        <Button size="sm" className="gap-1" onClick={() => save.mutate()} disabled={save.isPending}>{save.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />} حفظ</Button>
+        <Button size="sm" variant="ghost" onClick={onDone}>إلغاء</Button>
+        <Button size="sm" variant="destructive" className="gap-1 mr-auto" onClick={() => { if (confirm("حذف هذا الدرس نهائيًا؟")) del.mutate(); }} disabled={del.isPending}>{del.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <XCircle className="w-4 h-4" />} حذف الدرس</Button>
+      </div>
     </div>
   );
 }
