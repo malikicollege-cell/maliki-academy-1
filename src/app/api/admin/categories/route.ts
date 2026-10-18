@@ -16,6 +16,8 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
   const name = String(body.name || "").trim();
   if (!name) return NextResponse.json({ error: "اسم الفئة مطلوب." }, { status: 400 });
-  const cat = await db.category.create({ data: { name } });
+  // kind: COURSES (default) or ARTICLES — determines which sub-tab the category appears under
+  const kind = body.kind === "ARTICLES" ? "ARTICLES" : "COURSES";
+  const cat = await db.category.create({ data: { name, kind } });
   return NextResponse.json({ category: cat });
 }

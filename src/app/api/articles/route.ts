@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
   if (student) {
     myArticles = await db.article.findMany({ where: { studentId: student.id }, orderBy: { submittedAt: "desc" }, include: { category: { select: { name: true } } } });
   }
-  const categories = await db.category.findMany({ orderBy: { order: "asc" }, select: { id: true, name: true } });
+  const categories = await db.category.findMany({ where: { kind: "ARTICLES" }, orderBy: { order: "asc" }, select: { id: true, name: true } });
   return NextResponse.json({ accepted, myArticles, categories, loggedIn: !!student });
 }
 

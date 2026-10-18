@@ -278,7 +278,7 @@ function CoursesTab() {
   });
 
   if (isLoading) return <Loader2 className="w-6 h-6 animate-spin mx-auto" />;
-  const categories = catsData?.categories || [];
+  const categories = (catsData?.categories || []).filter((c) => (c.kind || "COURSES") === "COURSES");
 
   return (
     <div className="space-y-4">
@@ -975,11 +975,18 @@ function SettingsForm({ initial, onSave, saving }: { initial: any; onSave: (b: a
 function CategoriesTab() {
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["admin-categories"], queryFn: () => api<{ categories: any[] }>("/api/admin/categories") });
-  const [name, setName] = useState("");
+  const [coursesName, setCoursesName] = useState("");
+  const [articlesName, setArticlesName] = useState("");
   const [subTab, setSubTab] = useState<"courses" | "articles">("courses");
-  const add = useMutation({
-    mutationFn: () => api("/api/admin/categories", { method: "POST", body: JSON.stringify({ name }) }),
-    onSuccess: () => { toast.success("أُضيفت الفئة."); qc.invalidateQueries({ queryKey: ["admin-categories"] }); setName(""); },
+
+  const addCourses = useMutation({
+    mutationFn: () => api("/api/admin/categories", { method: "POST", body: JSON.stringify({ name: coursesName, kind: "COURSES" }) }),
+    onSuccess: () => { toast.success("أُضيفت فئة دورات."); qc.invalidateQueries({ queryKey: ["admin-categories"] }); setCoursesName(""); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const addArticles = useMutation({
+    mutationFn: () => api("/api/admin/categories", { method: "POST", body: JSON.stringify({ name: articlesName, kind: "ARTICLES" }) }),
+    onSuccess: () => { toast.success("أُضيفت فئة مقالات."); qc.invalidateQueries({ queryKey: ["admin-categories"] }); setArticlesName(""); },
     onError: (e: Error) => toast.error(e.message),
   });
   const del = useMutation({
@@ -989,58 +996,63 @@ function CategoriesTab() {
   });
   if (isLoading) return <Loader2 className="w-6 h-6 animate-spin mx-auto" />;
   const list = data?.categories || [];
-  // Compute totals
-  const totalCourses = list.reduce((s, c) => s + (c._count?.courses ?? 0), 0);
-  const totalArticles = list.reduce((s, c) => s + (c._count?.articles ?? 0), 0);
+  // Filter by kind: COURSES categories appear in courses sub-tab, ARTICLES in articles sub-tab
+  const coursesCats = list.filter((c) => (c.kind || "COURSES") === "COURSES");
+  const articlesCats = list.filter((c) => c.kind === "ARTICLES");
+  const activeList = subTab === "courses" ? coursesCats : articlesCats;
+  const activeName = subTab === "courses" ? coursesName : articlesName;
+  const setActiveName = subTab === "courses" ? setCoursesName : setArticlesName;
+  const activeAdd = subTab === "courses" ? addCourses : addArticles;
 
   return (
     <div className="space-y-4">
-      {/* Add new category */}
-      <Card className="border-border"><CardContent className="p-4 flex gap-2 flex-wrap">
-        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="اسم الفئة الجديدة (مثال: الفقه، العقيدة، أصول الفقه)" className="flex-1 min-w-[200px]" />
-        <Button className="gap-1" onClick={() => add.mutate()} disabled={!name.trim() || add.isPending}><Plus className="w-4 h-4" /> إضافة</Button>
-      </CardContent></Card>
-
-      {/* Sub-tabs: split between courses and articles (no "all") */}
+      {/* Sub-tabs: split between courses and articles */}
       <div className="flex items-center gap-2 flex-wrap">
-        <button onClick={() => setSubTab("courses")} className={`text-sm px-3 py-1.5 rounded-lg border transition-colors ${subTab === "courses" ? "bg-primary text-primary-foreground border-primary" : "border-border hover:bg-muted/50"}`}>فئات الدورات ({totalCourses})</button>
-        <button onClick={() => setSubTab("articles")} className={`text-sm px-3 py-1.5 rounded-lg border transition-colors ${subTab === "articles" ? "bg-primary text-primary-foreground border-primary" : "border-border hover:bg-muted/50"}`}>فئات المقالات ({totalArticles})</button>
+        <button onClick={() => setSubTab("courses")} className={`text-sm px-3 py-1.5 rounded-lg border transition-colors ${subTab === "courses" ? "bg-primary text-primary-foreground border-primary" : "border-border hover:bg-muted/50"}`}>فئات الدورات ({coursesCats.length})</button>
+        <button onClick={() => setSubTab("articles")} className={`text-sm px-3 py-1.5 rounded-lg border transition-colors ${subTab === "articles" ? "bg-primary text-primary-foreground border-primary" : "border-border hover:bg-muted/50"}`}>فئات المقالات ({articlesCats.length})</button>
       </div>
 
-      {list.length === 0 ? (
-        <Card className="border-border"><CardContent className="p-6 text-center text-muted-foreground">لا توجد فئات بعد. أضف فئة جديدة.</CardContent></Card>
+      {/* Add new category — kind is determined by the active sub-tab */}
+      <Card className="border-border">
+        <CardContent className="p-4 flex gap-2 flex-wrap items-end">
+          <div className="flex-1 min-w-[200px] space-y-1.5">
+            <Label className="text-xs text-muted-foreground">
+              {subTab === "courses" ? "إضافة فئة دورات جديدة" : "إضافة فئة مقالات جديدة"}
+            </Label>
+            <Input value={activeName} onChange={(e) => setActiveName(e.target.value)} placeholder={subTab === "courses" ? "مثال: الفقه، العقيدة، أصول الفقه" : "مثال: الفقه، العقيدة، التزكية"} />
+          </div>
+          <Button className="gap-1" onClick={() => activeAdd.mutate()} disabled={!activeName.trim() || activeAdd.isPending}>
+            {activeAdd.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
+            إضافة {subTab === "courses" ? "للدورات" : "للمقالات"}
+          </Button>
+        </CardContent>
+      </Card>
+
+      {activeList.length === 0 ? (
+        <Card className="border-border"><CardContent className="p-6 text-center text-muted-foreground">
+          لا توجد فئات {subTab === "courses" ? "دورات" : "مقالات"} بعد. أضف فئة جديدة أعلاه.
+        </CardContent></Card>
       ) : (
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {list
-            .filter((c) => {
-              if (subTab === "courses") return (c._count?.courses ?? 0) > 0;
-              return (c._count?.articles ?? 0) > 0;
-            })
-            .map((c) => {
-              const courseCount = c._count?.courses ?? 0;
-              const articleCount = c._count?.articles ?? 0;
-              return (
-                <Card key={c.id} className="border-border">
-                  <CardContent className="p-4">
-                    <div className="flex items-start justify-between gap-2 mb-3">
-                      <div className="font-bold text-primary text-base">{c.name}</div>
-                      <Button size="sm" variant="ghost" className="text-destructive shrink-0" onClick={() => { if (confirm(`حذف فئة «${c.name}»؟ لن تُحذف المواد والمقالات المرتبطة بها.`)) del.mutate(c.id); }}><Trash2 className="w-4 h-4" /></Button>
-                    </div>
-                    {/* Split stats: courses vs articles */}
-                    <div className="grid grid-cols-2 gap-2">
-                      <div className={`rounded-lg border p-2 text-center ${courseCount > 0 ? "border-primary/30 bg-primary/5" : "border-border bg-muted/30"}`}>
-                        <div className="text-[11px] text-muted-foreground">الدورات</div>
-                        <div className={`text-lg font-bold ${courseCount > 0 ? "text-primary" : "text-muted-foreground/60"}`}>{courseCount}</div>
-                      </div>
-                      <div className={`rounded-lg border p-2 text-center ${articleCount > 0 ? "border-accent/40 bg-accent/10" : "border-border bg-muted/30"}`}>
-                        <div className="text-[11px] text-muted-foreground">المقالات</div>
-                        <div className={`text-lg font-bold ${articleCount > 0 ? "text-accent-foreground" : "text-muted-foreground/60"}`}>{articleCount}</div>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              );
-            })}
+          {activeList.map((c) => {
+            const courseCount = c._count?.courses ?? 0;
+            const articleCount = c._count?.articles ?? 0;
+            return (
+              <Card key={c.id} className="border-border">
+                <CardContent className="p-4">
+                  <div className="flex items-start justify-between gap-2 mb-3">
+                    <div className="font-bold text-primary text-base">{c.name}</div>
+                    <Button size="sm" variant="ghost" className="text-destructive shrink-0" onClick={() => { if (confirm(`حذف فئة «${c.name}»؟`)) del.mutate(c.id); }}><Trash2 className="w-4 h-4" /></Button>
+                  </div>
+                  {/* Show count of the relevant type */}
+                  <div className={`rounded-lg border p-2 text-center ${subTab === "courses" ? "border-primary/30 bg-primary/5" : "border-accent/40 bg-accent/10"}`}>
+                    <div className="text-[11px] text-muted-foreground">{subTab === "courses" ? "الدورات" : "المقالات"}</div>
+                    <div className={`text-lg font-bold ${subTab === "courses" ? "text-primary" : "text-accent-foreground"}`}>{subTab === "courses" ? courseCount : articleCount}</div>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
         </div>
       )}
     </div>
@@ -1072,7 +1084,8 @@ function ArticlesTab() {
   });
   if (isLoading) return <Loader2 className="w-6 h-6 animate-spin mx-auto" />;
   const list = data?.articles || [];
-  const categories = catsData?.categories || [];
+  // Only show ARTICLES-kind categories in the articles tab
+  const categories = (catsData?.categories || []).filter((c) => c.kind === "ARTICLES");
   return (
     <div className="space-y-3">
       {list.length === 0 ? (
