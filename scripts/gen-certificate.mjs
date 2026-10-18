@@ -88,7 +88,7 @@ const html = `<!DOCTYPE html>
 <body>
   <div class="page">
     <div class="field name">${escapeHtml(fullName)}</div>
-    <div class="field grade">التقدير: ${escapeHtml(grade)}</div>
+    <div class="field grade">${escapeHtml(grade)}</div>
     <div class="date">${escapeHtml(dateText)}</div>
     <div class="serial">رقم الشهادة: ${escapeHtml(serial)}</div>
   </div>

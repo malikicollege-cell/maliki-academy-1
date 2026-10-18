@@ -1582,7 +1582,7 @@ function CertPositionPicker({ courseId, templatePath, certPositions: initialPosi
 
   const fields = [
     { key: "name" as const, label: "اسم الطالب", sample: "محمد عبد الله أحمد العتيبي", color: "#0f3a22", bg: "bg-primary", dot: "#103030" },
-    { key: "grade" as const, label: "التقدير", sample: "التقدير: ممتاز", color: "#7a5a12", bg: "bg-accent", dot: "#d0a020" },
+    { key: "grade" as const, label: "التقدير", sample: "ممتاز", color: "#7a5a12", bg: "bg-accent", dot: "#d0a020" },
     { key: "date" as const, label: "التاريخ", sample: "صدرت بتاريخ: 2026/10/18", color: "#3a3320", bg: "bg-primary/70", dot: "#2a6055" },
     { key: "serial" as const, label: "رقم الشهادة", sample: "MF-2026-000001", color: "#6b6450", bg: "bg-muted-foreground", dot: "#8a8270" },
   ];
