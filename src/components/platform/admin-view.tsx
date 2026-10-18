@@ -429,10 +429,24 @@ function CourseRow({ course, categories }: { course: any; categories: any[] }) {
   const qc = useQueryClient();
   const [tab, setTab] = useState<null | "edit" | "cert" | "content" | "questions" | "delete">(null);
   const [certFile, setCertFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewSerial, setPreviewSerial] = useState<string | null>(null);
   const [editForm, setEditForm] = useState<any>({ title: course.title, subtitle: course.subtitle || "", bookTitle: course.bookTitle || "", bookAuthor: course.bookAuthor || "", published: course.published, passThreshold: course.passThreshold ?? 50, lessonQuizCount: course.lessonQuizCount ?? 20, lessonQuizTime: course.lessonQuizTime ?? 20, compQuizCount: course.compQuizCount ?? 40, compQuizTime: course.compQuizTime ?? 40, serialPrefix: course.serialPrefix || "MF", categoryId: course.categoryId || "", level: course.level || "BEGINNER" });
   const uploadTpl = useMutation({
     mutationFn: async () => { if (!certFile) throw new Error("اختر صورة."); const fd = new FormData(); fd.append("courseId", course.id); fd.append("file", certFile); const res = await fetch("/api/admin/courses/template", { method: "POST", body: fd }); const d = await res.json(); if (!res.ok) throw new Error(d.error || "فشل الرفع."); return d; },
     onSuccess: () => { toast.success("تم تحديث صورة الشهادة."); qc.invalidateQueries({ queryKey: ["admin-courses"] }); setTab(null); setCertFile(null); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const previewCert = useMutation({
+    mutationFn: async () => {
+      const res = await api<{ ok: boolean; pdfPath: string; serial: string }>("/api/admin/courses/preview-certificate", { method: "POST", body: JSON.stringify({ courseId: course.id }) });
+      return res;
+    },
+    onSuccess: (d) => {
+      setPreviewUrl(`/api/admin/courses/preview-certificate?path=${encodeURIComponent(d.pdfPath)}`);
+      setPreviewSerial(d.serial || "");
+      toast.success(`تم إصدار شهادة تجريبية برمز: ${d.serial}`);
+    },
     onError: (e: Error) => toast.error(e.message),
   });
   const saveEdit = useMutation({
@@ -505,6 +519,27 @@ function CourseRow({ course, categories }: { course: any; categories: any[] }) {
         {tab === "questions" && <QuestionsEditor courseId={course.id} />}
         {tab === "cert" && (
           <div className="mt-3 pt-3 border-t border-border space-y-3">
+            {/* Preview certificate with ZZ serial */}
+            <div className="space-y-2">
+              <Button size="sm" variant="default" className="gap-1" onClick={() => previewCert.mutate()} disabled={previewCert.isPending}>{previewCert.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Award className="w-4 h-4" />} إصدار شهادة تجريبية (رمز ZZ)</Button>
+              {previewUrl && (
+                <div className="space-y-2 rounded-lg border border-accent/30 bg-accent/5 p-3">
+                  <Button size="sm" variant="outline" className="gap-1" asChild>
+                    <a href={previewUrl} target="_blank" rel="noreferrer"><Download className="w-4 h-4" /> تحميل الشهادة التجريبية</a>
+                  </Button>
+                  {previewSerial && (
+                    <div className="text-sm">
+                      <span className="text-muted-foreground">رمز التحقق: </span>
+                      <strong className="text-primary font-mono" dir="ltr">{previewSerial}</strong>
+                      <p className="text-xs text-muted-foreground mt-1">يمكنك نسخ هذا الرمز وتجربته في صفحة «تحقق من شهادة».</p>
+                      <Button size="sm" variant="ghost" className="gap-1 mt-1" onClick={() => { navigator.clipboard?.writeText(previewSerial); toast.success("تم نسخ الرمز."); }}>نسخ الرمز</Button>
+                    </div>
+                  )}
+                </div>
+              )}
+              <p className="text-xs text-muted-foreground">يُصدر شهادة تجريبية برمز يبدأ بـ ZZ (للتحقق فقط). يمكن اختبار الرمز في صفحة التحقق من الشهادة.</p>
+            </div>
+
             <Field label="صورة الشهادة الجديدة (JPG/PNG)"><Input type="file" accept="image/jpeg,image/png,image/jpg" onChange={(e) => setCertFile(e.target.files?.[0] || null)} /></Field>
             {certFile && <p className="text-xs text-muted-foreground">المحدد: {certFile.name}</p>}
             {course.templatePath && <div className="rounded-lg overflow-hidden border border-border"><img src={course.templatePath} alt="الشهادة الحالية" className="w-full max-h-48 object-contain bg-muted/30" /></div>}
@@ -941,7 +976,7 @@ function CategoriesTab() {
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["admin-categories"], queryFn: () => api<{ categories: any[] }>("/api/admin/categories") });
   const [name, setName] = useState("");
-  const [subTab, setSubTab] = useState<"all" | "courses" | "articles">("all");
+  const [subTab, setSubTab] = useState<"courses" | "articles">("courses");
   const add = useMutation({
     mutationFn: () => api("/api/admin/categories", { method: "POST", body: JSON.stringify({ name }) }),
     onSuccess: () => { toast.success("أُضيفت الفئة."); qc.invalidateQueries({ queryKey: ["admin-categories"] }); setName(""); },
@@ -966,9 +1001,8 @@ function CategoriesTab() {
         <Button className="gap-1" onClick={() => add.mutate()} disabled={!name.trim() || add.isPending}><Plus className="w-4 h-4" /> إضافة</Button>
       </CardContent></Card>
 
-      {/* Sub-tabs: split between courses and articles */}
+      {/* Sub-tabs: split between courses and articles (no "all") */}
       <div className="flex items-center gap-2 flex-wrap">
-        <button onClick={() => setSubTab("all")} className={`text-sm px-3 py-1.5 rounded-lg border transition-colors ${subTab === "all" ? "bg-primary text-primary-foreground border-primary" : "border-border hover:bg-muted/50"}`}>الكل ({list.length})</button>
         <button onClick={() => setSubTab("courses")} className={`text-sm px-3 py-1.5 rounded-lg border transition-colors ${subTab === "courses" ? "bg-primary text-primary-foreground border-primary" : "border-border hover:bg-muted/50"}`}>فئات الدورات ({totalCourses})</button>
         <button onClick={() => setSubTab("articles")} className={`text-sm px-3 py-1.5 rounded-lg border transition-colors ${subTab === "articles" ? "bg-primary text-primary-foreground border-primary" : "border-border hover:bg-muted/50"}`}>فئات المقالات ({totalArticles})</button>
       </div>
@@ -980,8 +1014,7 @@ function CategoriesTab() {
           {list
             .filter((c) => {
               if (subTab === "courses") return (c._count?.courses ?? 0) > 0;
-              if (subTab === "articles") return (c._count?.articles ?? 0) > 0;
-              return true;
+              return (c._count?.articles ?? 0) > 0;
             })
             .map((c) => {
               const courseCount = c._count?.courses ?? 0;
