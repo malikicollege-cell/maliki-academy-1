@@ -64,8 +64,9 @@ async function extractPdfText(filePath: string): Promise<{ text: string; method:
 export async function POST(req: NextRequest) {
   try { await requireAdmin(); } catch { return NextResponse.json({ error: "غير مصرح." }, { status: 401 }); }
   const body = await req.json().catch(() => ({}));
-  const { filePath, title, teacher, bookTitle, subtitle, generate } = body as {
+  const { filePath, title, teacher, bookTitle, subtitle, generate, categoryId, level } = body as {
     filePath: string; title: string; teacher?: string; bookTitle?: string; subtitle?: string; generate?: boolean;
+    categoryId?: string | null; level?: string;
   };
   if (!filePath || !title) return NextResponse.json({ error: "الملف والعنوان مطلوبان." }, { status: 400 });
 
@@ -79,6 +80,8 @@ export async function POST(req: NextRequest) {
     description: `مادة: ${title}${teacher ? ` — مدرسها: ${teacher}` : ""}`,
     order: (await db.course.count()) + 1, published: true,
     templatePath: "certificate-template.jpg",
+    categoryId: categoryId || null,
+    level: (level === "INTERMEDIATE" || level === "ADVANCED") ? level : "BEGINNER",
   }});
 
   // 3. Ask LLM for a course structure based on the extracted text

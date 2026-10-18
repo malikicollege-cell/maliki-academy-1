@@ -31,7 +31,7 @@ export function lockReason(course: CourseWithLevel): string | null {
 export const LEVEL_LABELS: Record<string, string> = {
   BEGINNER: "مبتدأ",
   INTERMEDIATE: "متوسط",
-  ADVANCED: "متقدم",
+  ADVANCED: "منتهي",
 };
 
 export function levelLabel(level?: string | null): string {

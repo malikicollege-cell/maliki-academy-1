@@ -217,7 +217,7 @@ function CoursesTab() {
   const [mode, setMode] = useState<null | "upload" | "manual">(null);
 
   // Upload form (PDF + title + teacher + certificate template)
-  const [upForm, setUpForm] = useState({ title: "", teacher: "", bookTitle: "", subtitle: "" });
+  const [upForm, setUpForm] = useState({ title: "", teacher: "", bookTitle: "", subtitle: "", categoryId: "", level: "BEGINNER" });
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [certFile, setCertFile] = useState<File | null>(null);
   const [progress, setProgress] = useState<string>("");
@@ -232,11 +232,13 @@ function CoursesTab() {
       fd.append("teacher", upForm.teacher);
       fd.append("bookTitle", upForm.bookTitle || upForm.title);
       fd.append("subtitle", upForm.subtitle);
+      fd.append("categoryId", upForm.categoryId || "");
+      fd.append("level", upForm.level || "BEGINNER");
       const upRes = await fetch("/api/admin/courses/upload", { method: "POST", body: fd });
       const upData = await upRes.json();
       if (!upRes.ok) throw new Error(upData.error || "رفع فاشل");
       setProgress("جارٍ تحليل الكتاب وتوليد المحتوى (قد يستغرق دقائق)...");
-      const anRes = await fetch("/api/admin/courses/analyze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ filePath: upData.filePath, title: upData.title, teacher: upData.teacher, bookTitle: upData.bookTitle, subtitle: upData.subtitle, generate: true }) });
+      const anRes = await fetch("/api/admin/courses/analyze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ filePath: upData.filePath, title: upData.title, teacher: upData.teacher, bookTitle: upData.bookTitle, subtitle: upData.subtitle, categoryId: upForm.categoryId || null, level: upForm.level, generate: true }) });
       const anData = await anRes.json();
       if (!anRes.ok) throw new Error(anData.error || "تحليل فاشل");
       if (certFile && anData.course?.id) {
@@ -247,7 +249,7 @@ function CoursesTab() {
       }
       return anData;
     },
-    onSuccess: () => { toast.success("تم إنشاء المادة وتوليد المحتوى بنجاح."); qc.invalidateQueries({ queryKey: ["admin-courses"] }); setMode(null); setUpForm({ title: "", teacher: "", bookTitle: "", subtitle: "" }); setPdfFile(null); setCertFile(null); setProgress(""); },
+    onSuccess: () => { toast.success("تم إنشاء المادة وتوليد المحتوى بنجاح."); qc.invalidateQueries({ queryKey: ["admin-courses"] }); setMode(null); setUpForm({ title: "", teacher: "", bookTitle: "", subtitle: "", categoryId: "", level: "BEGINNER" }); setPdfFile(null); setCertFile(null); setProgress(""); },
     onError: (e: Error) => { toast.error(e.message); setProgress(""); },
   });
 
@@ -293,6 +295,25 @@ function CoursesTab() {
               <Field label="مدرس المادة"><Input value={upForm.teacher} onChange={(e) => setUpForm({ ...upForm, teacher: e.target.value })} placeholder="اسم الشيخ/المدرس" /></Field>
               <Field label="اسم الكتاب (اختياري)"><Input value={upForm.bookTitle} onChange={(e) => setUpForm({ ...upForm, bookTitle: e.target.value })} /></Field>
               <Field label="العنوان الفرعي (اختياري)"><Input value={upForm.subtitle} onChange={(e) => setUpForm({ ...upForm, subtitle: e.target.value })} /></Field>
+              <Field label="الفئة">
+                <Select value={upForm.categoryId || "_none"} onValueChange={(v) => setUpForm({ ...upForm, categoryId: v === "_none" ? "" : v })}>
+                  <SelectTrigger><SelectValue placeholder="بدون فئة" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="_none">— بدون فئة —</SelectItem>
+                    {categories.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field label="المستوى">
+                <Select value={upForm.level} onValueChange={(v) => setUpForm({ ...upForm, level: v })}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="BEGINNER">مبتدأ</SelectItem>
+                    <SelectItem value="INTERMEDIATE">متوسط</SelectItem>
+                    <SelectItem value="ADVANCED">منتهي</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
             </div>
             <Field label="ملف الكتاب (PDF) *">
               <Input type="file" accept="application/pdf" onChange={(e) => setPdfFile(e.target.files?.[0] || null)} />
@@ -332,9 +353,9 @@ function CoursesTab() {
                 <Select value={genForm.level} onValueChange={(v) => setGenForm({ ...genForm, level: v })}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="BEGINNER">مبتدئ</SelectItem>
+                    <SelectItem value="BEGINNER">مبتدأ</SelectItem>
                     <SelectItem value="INTERMEDIATE">متوسط</SelectItem>
-                    <SelectItem value="ADVANCED">متقدم</SelectItem>
+                    <SelectItem value="ADVANCED">منتهي</SelectItem>
                   </SelectContent>
                 </Select>
               </Field>
@@ -462,9 +483,9 @@ function CourseRow({ course, categories }: { course: any; categories: any[] }) {
                 <Select value={editForm.level} onValueChange={(v) => setEditForm({ ...editForm, level: v })}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="BEGINNER">مبتدئ</SelectItem>
+                    <SelectItem value="BEGINNER">مبتدأ</SelectItem>
                     <SelectItem value="INTERMEDIATE">متوسط</SelectItem>
-                    <SelectItem value="ADVANCED">متقدم</SelectItem>
+                    <SelectItem value="ADVANCED">منتهي</SelectItem>
                   </SelectContent>
                 </Select>
               </Field>
