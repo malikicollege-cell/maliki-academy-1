@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
-import ZAI from "z-ai-web-dev-sdk";
+import { getZAI } from "@/lib/zai-safe";
 import { exec } from "child_process";
 import { promisify } from "util";
 import fs from "fs/promises";
@@ -32,7 +32,7 @@ async function extractPdfText(filePath: string): Promise<{ text: string; method:
     const files = (await fs.readdir(tmpDir)).filter((f) => f.endsWith(".png")).sort();
     if (!files.length) return { text: "", method: "none" };
 
-    const zai = await ZAI.create();
+    const zai = await getZAI();
     let combined = "";
     for (const f of files.slice(0, 6)) {
       const imgPath = path.join(tmpDir, f);
@@ -63,6 +63,7 @@ async function extractPdfText(filePath: string): Promise<{ text: string; method:
 
 export async function POST(req: NextRequest) {
   try { await requireAdmin(); } catch { return NextResponse.json({ error: "غير مصرح." }, { status: 401 }); }
+  try {
   const body = await req.json().catch(() => ({}));
   const { filePath, title, teacher, bookTitle, subtitle, generate, categoryId, level } = body as {
     filePath: string; title: string; teacher?: string; bookTitle?: string; subtitle?: string; generate?: boolean;
@@ -85,7 +86,7 @@ export async function POST(req: NextRequest) {
   }});
 
   // 3. Ask LLM for a course structure based on the extracted text
-  const zai = await ZAI.create();
+  const zai = await getZAI();
   const context = extractedText
     ? `نص مستخرج من الكتاب (قد يحتوي على أخطاء OCR):\n${extractedText.slice(0, 12000)}`
     : `لم يُستخرج نص من الكتاب. استنتج بنية تعليمية مناسبة لمادة «${title}».`;
@@ -218,6 +219,9 @@ JSON فقط: {"questions":[{"type":"MCQ","prompt":"...","options":["أ","ب","ج
     questions: await db.question.count({ where: { courseId: course.id } }),
   };
   return NextResponse.json({ ok: true, course, chapters, counts, extractMethod, extractedTextLength: extractedText.length });
+  } catch (e: any) {
+    return NextResponse.json({ error: e.message || "حدث خطأ أثناء تحليل الكتاب. تأكد من أن خدمة الذكاء الاصطناعي متاحة، أو أضف الدروس يدوياً." }, { status: 500 });
+  }
 }
 
 // Extract the portion of the book text most relevant to a chapter title.

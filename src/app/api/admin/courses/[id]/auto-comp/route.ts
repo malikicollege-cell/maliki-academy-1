@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
-import ZAI from "z-ai-web-dev-sdk";
+import { getZAI } from "@/lib/zai-safe";
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try { await requireAdmin(); } catch { return NextResponse.json({ error: "غير مصرح." }, { status: 401 }); }
+  try {
   const { id: courseId } = await params;
   const body = await req.json().catch(() => ({}));
   const count = Math.max(10, Math.min(300, Number(body.count) || 100));
@@ -20,7 +21,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     await db.question.deleteMany({ where: { courseId, examType: "COMPREHENSIVE" } });
   }
 
-  const zai = await ZAI.create();
+  const zai = await getZAI();
   const half = Math.floor(count / 2);
   const mcqCount = half;
   const tfCount = count - half;
@@ -99,6 +100,9 @@ JSON فقط.`;
 
   const total = await db.question.count({ where: { courseId, examType: "COMPREHENSIVE" } });
   return NextResponse.json({ ok: true, generated: created, totalCompQuestions: total });
+  } catch (e: any) {
+    return NextResponse.json({ error: e.message || "تعذّر توليد الأسئلة. تأكد من أن خدمة الذكاء الاصطناعي متاحة، أو أضف الأسئلة يدوياً." }, { status: 500 });
+  }
 }
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {

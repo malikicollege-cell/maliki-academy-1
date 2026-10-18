@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
-import ZAI from "z-ai-web-dev-sdk";
+import { getZAI } from "@/lib/zai-safe";
 import { db } from "@/lib/db";
 
 // Generate curriculum (chapters, lessons, questions) for a course using the LLM.
@@ -8,6 +8,7 @@ import { db } from "@/lib/db";
 // The LLM produces detailed lessons + MCQ/TRUE_FALSE questions in JSON.
 export async function POST(req: NextRequest) {
   try { await requireAdmin(); } catch { return NextResponse.json({ error: "غير مصرح." }, { status: 401 }); }
+  try {
 
   const body = await req.json().catch(() => ({}));
   const courseId: string = body.courseId;
@@ -18,7 +19,7 @@ export async function POST(req: NextRequest) {
   const course = await db.course.findUnique({ where: { id: courseId } });
   if (!course) return NextResponse.json({ error: "المادة غير موجودة." }, { status: 404 });
 
-  const zai = await ZAI.create();
+  const zai = await getZAI();
   const created: { chapterId: string; lessonId: string; questions: number }[] = [];
 
   for (let i = 0; i < chapters.length; i++) {
@@ -120,4 +121,7 @@ export async function POST(req: NextRequest) {
   }
 
   return NextResponse.json({ ok: true, created, course });
+  } catch (e: any) {
+    return NextResponse.json({ error: e.message || "تعذّر توليد المحتوى. تأكد من أن خدمة الذكاء الاصطناعي متاحة، أو أضف الدروس يدوياً." }, { status: 500 });
+  }
 }
