@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, useNav } from "./nav";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -539,6 +539,9 @@ function CourseRow({ course, categories }: { course: any; categories: any[] }) {
               )}
               <p className="text-xs text-muted-foreground">يُصدر شهادة تجريبية برمز يبدأ بـ ZZ (للتحقق فقط). يمكن اختبار الرمز في صفحة التحقق من الشهادة.</p>
             </div>
+
+            {/* Certificate positions picker — manually set where name/grade/date/serial appear */}
+            <CertPositionPicker courseId={course.id} templatePath={course.templatePath} certPositions={course.certPositions} />
 
             <Field label="صورة الشهادة الجديدة (JPG/PNG)"><Input type="file" accept="image/jpeg,image/png,image/jpg" onChange={(e) => setCertFile(e.target.files?.[0] || null)} /></Field>
             {certFile && <p className="text-xs text-muted-foreground">المحدد: {certFile.name}</p>}
@@ -1373,5 +1376,123 @@ function NewsForm({ onDone }: { onDone: () => void }) {
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+// ============================================================================
+// CertPositionPicker — visually set where name/grade/date/serial appear on the certificate
+// ============================================================================
+function CertPositionPicker({ courseId, templatePath, certPositions: initialPositions }: { courseId: string; templatePath: string; certPositions: string }) {
+  const qc = useQueryClient();
+  const imgRef = useRef<HTMLImageElement>(null);
+  const [activeField, setActiveField] = useState<"name" | "grade" | "date" | "serial">("name");
+  const [showPicker, setShowPicker] = useState(false);
+  const [positions, setPositions] = useState<any>(() => {
+    try { return JSON.parse(initialPositions || "{}"); } catch { return {}; }
+  });
+
+  const save = useMutation({
+    mutationFn: () => api(`/api/admin/courses/${courseId}`, { method: "PATCH", body: JSON.stringify({ courseId, data: { certPositions: JSON.stringify(positions) } }) }),
+    onSuccess: () => { toast.success("تم حفظ مواضع الحقول على الشهادة."); qc.invalidateQueries({ queryKey: ["admin-courses"] }); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const handleImageClick = (e: React.MouseEvent<HTMLImageElement>) => {
+    const img = imgRef.current;
+    if (!img) return;
+    const rect = img.getBoundingClientRect();
+    const x = (e.clientX - rect.left) / rect.width;
+    const y = (e.clientY - rect.top) / rect.height;
+    setPositions({ ...positions, [activeField]: { x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 } });
+  };
+
+  const resetPositions = () => {
+    setPositions({});
+    toast.info("تم مسح المواضع المخصصة. سيتم استخدام المواضع الافتراضية.");
+  };
+
+  if (!templatePath) return null;
+
+  const fields = [
+    { key: "name" as const, label: "الاسم", color: "#0f3a22", bg: "bg-primary" },
+    { key: "grade" as const, label: "التقدير", color: "#7a5a12", bg: "bg-accent" },
+    { key: "date" as const, label: "التاريخ", color: "#3a3320", bg: "bg-primary/70" },
+    { key: "serial" as const, label: "الرقم التسلسلي", color: "#6b6450", bg: "bg-muted-foreground" },
+  ];
+
+  return (
+    <div className="space-y-3 rounded-lg border border-border p-3 bg-muted/30">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div>
+          <h4 className="font-bold text-primary text-sm">تحديد مواضع الحقول على الشهادة</h4>
+          <p className="text-[11px] text-muted-foreground mt-0.5">اضغط على الصورة لتحديد مكان كل حقل. يُستخدم عند إصدار الشهادات.</p>
+        </div>
+        <Button size="sm" variant="outline" onClick={() => setShowPicker(!showPicker)}>
+          {showPicker ? "إخفاء" : "تحديد المواضع"}
+        </Button>
+      </div>
+
+      {showPicker && (
+        <>
+          {/* Field selector */}
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-xs text-muted-foreground">الحقل النشط:</span>
+            {fields.map((f) => (
+              <button
+                key={f.key}
+                onClick={() => setActiveField(f.key)}
+                className={`text-xs px-3 py-1 rounded-full border transition-colors flex items-center gap-1.5 ${activeField === f.key ? "bg-primary text-primary-foreground border-primary" : "border-border hover:bg-muted/50"}`}
+              >
+                <span className={`w-2 h-2 rounded-full ${f.bg}`} />
+                {f.label}
+                {positions[f.key] && <CheckCircle2 className="w-3 h-3" />}
+              </button>
+            ))}
+          </div>
+
+          {/* Certificate image with click overlay */}
+          <div className="relative rounded-lg overflow-hidden border-2 border-accent/40 cursor-crosshair" style={{ maxHeight: "400px" }}>
+            <img
+              ref={imgRef}
+              src={templatePath}
+              alt="قالب الشهادة"
+              className="w-full h-auto select-none"
+              onClick={handleImageClick}
+              draggable={false}
+            />
+            {/* Markers for positioned fields */}
+            {fields.map((f) => {
+              const pos = positions[f.key];
+              if (!pos) return null;
+              return (
+                <div
+                  key={f.key}
+                  className="absolute pointer-events-none flex items-center justify-center"
+                  style={{
+                    left: `${pos.x * 100}%`,
+                    top: `${pos.y * 100}%`,
+                    transform: "translate(-50%, -50%)",
+                  }}
+                >
+                  <div className={`w-5 h-5 rounded-full ${f.bg} ring-2 ring-white shadow-lg flex items-center justify-center`}>
+                    <span className="text-[8px] text-white font-bold">{f.key === "name" ? "ا" : f.key === "grade" ? "ت" : f.key === "date" ? "ت" : "ر"}</span>
+                  </div>
+                  <span className="absolute -bottom-5 text-[10px] bg-background/90 px-1.5 py-0.5 rounded whitespace-nowrap border border-border">{f.label}</span>
+                </div>
+              );
+            })}
+          </div>
+          <p className="text-[11px] text-muted-foreground text-center">اضغط على الصورة في المكان الذي تريد وضع الحقل النشط فيه ({fields.find((f) => f.key === activeField)?.label})</p>
+
+          {/* Save / Reset buttons */}
+          <div className="flex gap-2">
+            <Button size="sm" className="gap-1" onClick={() => save.mutate()} disabled={save.isPending}>
+              {save.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />} حفظ المواضع
+            </Button>
+            <Button size="sm" variant="ghost" onClick={resetPositions}>إعادة للوضع الافتراضي</Button>
+          </div>
+        </>
+      )}
+    </div>
   );
 }

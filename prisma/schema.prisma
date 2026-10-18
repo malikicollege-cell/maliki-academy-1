@@ -44,6 +44,7 @@ model Course {
   compQuizTime     Int   @default(40)
   serialPrefix     String  @default("MF")
   level            String  @default("BEGINNER") // BEGINNER | INTERMEDIATE | ADVANCED
+  certPositions    String  @default("") // JSON: {name:{x,y}, grade:{x,y}, date:{x,y}, serial:{x,y}} — positions on cert template (0-1)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

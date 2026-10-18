@@ -26,11 +26,26 @@ const {
   templatePath = "/home/z/my-project/public/certificate-template.jpg",
   outPath = "/home/z/my-project/certificates/cert.pdf",
   nameY = 0.405,
+  nameX,
   gradeY = 0.465,
+  gradeX,
   dateY = 0.832,
+  dateX,
   serialY = 0.93,
+  serialX,
   fontSize = 40,
 } = args;
+
+// Build CSS positioning for each field. If a custom X is provided (0-1 percentage),
+// use absolute left/transform centering at that X. Otherwise use default positioning.
+function fieldStyle(yPercent, xPercent, defaultLeft, defaultRight) {
+  const topPx = Math.round(yPercent * H);
+  if (xPercent !== undefined && xPercent !== null) {
+    const leftPct = (xPercent * 100).toFixed(2);
+    return `top:${topPx}px; left:${leftPct}%; transform:translateX(-50%); width:auto; right:auto;`;
+  }
+  return `top:${topPx}px; left:${defaultLeft}; right:${defaultRight};`;
+}
 
 const buf = readFileSync(templatePath);
 const b64 = buf.toString("base64");
@@ -53,18 +68,18 @@ const html = `<!DOCTYPE html>
     position: absolute; text-align: center;
     color: #143a22; font-weight: 700; direction: rtl;
     text-shadow: 0 1px 2px rgba(255,255,255,0.55);
-    line-height: 1; left: 24%; right: 24%; width: 52%;
+    line-height: 1;
   }
-  .name { top:${nameY * H}px; font-size:${fontSize}px; color:#0f3a22; letter-spacing:0.5px; }
-  .grade { top:${gradeY * H}px; font-size:${Math.round(fontSize*0.85)}px; color:#7a5a12; }
+  .name { ${fieldStyle(nameY, nameX, "24%", "24%")}; font-size:${fontSize}px; color:#0f3a22; letter-spacing:0.5px; ${(nameX !== undefined) ? "" : "left:24%; right:24%; width:52%;"} }
+  .grade { ${fieldStyle(gradeY, gradeX, "24%", "24%")}; font-size:${Math.round(fontSize*0.85)}px; color:#7a5a12; ${(gradeX !== undefined) ? "" : "left:24%; right:24%; width:52%;"} }
   .date {
-    position: absolute; top:${dateY * H}px; right: 720px;
-    text-align: right; font-size:${Math.round(fontSize*0.7)}px;
+    position: absolute; ${fieldStyle(dateY, dateX, "", "")}; ${(dateX !== undefined) ? "" : "right: 720px;"}
+    text-align: ${dateX !== undefined ? "center" : "right"}; font-size:${Math.round(fontSize*0.7)}px;
     color:#3a3320; font-weight:700; direction: rtl;
     text-shadow: 0 1px 2px rgba(255,255,255,0.55); line-height: 1;
   }
   .serial {
-    position: absolute; top:${serialY * H}px; left:0; right:0;
+    position: absolute; ${fieldStyle(serialY, serialX, "0", "0")};
     text-align: center; font-size:${Math.round(fontSize*0.55)}px;
     color:#6b6450; font-weight:600; direction: ltr;
     letter-spacing: 1px;

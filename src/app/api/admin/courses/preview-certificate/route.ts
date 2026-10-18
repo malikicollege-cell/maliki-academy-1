@@ -40,9 +40,23 @@ export async function POST(req: NextRequest) {
   const grade = "ممتاز";
   const dateText = new Date().toLocaleDateString("ar-EG", { year: "numeric", month: "long", day: "numeric" });
 
+  // Parse saved cert positions (if any) — overrides the default positions
+  let certPositions: any = {};
+  if (course.certPositions) {
+    try { certPositions = JSON.parse(course.certPositions); } catch { /* ignore */ }
+  }
+
   // Call gen-certificate.mjs
   const scriptPath = path.join(process.cwd(), "scripts", "gen-certificate.mjs");
-  const args = JSON.stringify({ fullName, grade, dateText, serial, templatePath, outPath });
+  const args = JSON.stringify({
+    fullName, grade, dateText, serial,
+    templatePath, outPath,
+    // Pass custom positions if set (0-1 percentages)
+    ...(certPositions.name ? { nameY: certPositions.name.y, nameX: certPositions.name.x } : {}),
+    ...(certPositions.grade ? { gradeY: certPositions.grade.y, gradeX: certPositions.grade.x } : {}),
+    ...(certPositions.date ? { dateY: certPositions.date.y, dateX: certPositions.date.x } : {}),
+    ...(certPositions.serial ? { serialY: certPositions.serial.y, serialX: certPositions.serial.x } : {}),
+  });
 
   await new Promise<void>((resolve, reject) => {
     const child = spawn("node", [scriptPath, args], {
