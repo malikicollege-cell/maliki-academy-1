@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { FileText, Loader2, Plus, CheckCircle2, ScrollText, AlertCircle } from "lucide-react";
+import { FileText, Loader2, Plus, CheckCircle2, ScrollText, AlertCircle, Eye } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 
 const MIN_ARTICLE_LENGTH = 2000;
@@ -116,6 +116,11 @@ export function ArticlesView({ articleId }: { articleId?: string }) {
                     <div className="flex items-center gap-2 mb-2 flex-wrap">
                       {a.category && <Badge variant="secondary" className="text-[10px]">{a.category.name}</Badge>}
                       <span className="text-[11px] text-muted-foreground">{new Date(a.submittedAt).toLocaleDateString("ar-EG")}</span>
+                      {/* Views counter */}
+                      <span className="inline-flex items-center gap-0.5 text-[11px] text-muted-foreground" title="عدد المشاهدات">
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>{(a.views ?? 0).toLocaleString("ar-EG")}</span>
+                      </span>
                     </div>
                     <h3 className="text-lg font-bold text-primary mb-1 hover:text-accent transition-colors" style={{ fontFamily: "var(--font-amiri), serif" }}>{a.title}</h3>
                     <div className="text-xs text-muted-foreground mb-3">بقلم: {a.authorName} {a.country ? `— ${a.country}` : ""}</div>
@@ -252,10 +257,15 @@ function ArticleReader({ articleId, go }: { articleId: string; go: any }) {
 
       <Card className="border-border overflow-hidden mb-6">
         <CardContent className="p-5 sm:p-8">
-          {/* Category + date */}
+          {/* Category + date + views */}
           <div className="flex items-center gap-2 mb-3 flex-wrap">
             {a.category && <Badge variant="secondary" className="text-[10px]">{a.category.name}</Badge>}
             <span className="text-[11px] text-muted-foreground">{new Date(a.submittedAt).toLocaleDateString("ar-EG", { year: "numeric", month: "long", day: "numeric" })}</span>
+            {/* Views counter */}
+            <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground bg-muted/50 px-2 py-0.5 rounded-full" title="عدد المشاهدات">
+              <Eye className="w-3.5 h-3.5" />
+              <span>{(a.views ?? 0).toLocaleString("ar-EG")} مشاهدة</span>
+            </span>
           </div>
 
           {/* Title */}

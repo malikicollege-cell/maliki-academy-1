@@ -11,6 +11,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   if (!article || article.status !== "ACCEPTED") {
     return NextResponse.json({ error: "المقال غير موجود أو غير منشور." }, { status: 404 });
   }
+  // Increment view count
+  await db.article.update({ where: { id }, data: { views: { increment: 1 } } });
   return NextResponse.json({
     article: {
       id: article.id,
@@ -21,6 +23,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       content: article.content,
       sources: article.sources,
       submittedAt: article.submittedAt,
+      views: article.views + 1,
       category: article.category,
     },
   });

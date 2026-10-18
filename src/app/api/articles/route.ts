@@ -9,7 +9,7 @@ export async function GET(req: NextRequest) {
   const accepted = await db.article.findMany({
     where: { status: "ACCEPTED", ...(categoryId ? { categoryId } : {}) },
     orderBy: { submittedAt: "desc" },
-    select: { id: true, title: true, authorName: true, email: true, country: true, content: true, sources: true, submittedAt: true, categoryId: true, category: { select: { name: true } } },
+    select: { id: true, title: true, authorName: true, email: true, country: true, content: true, sources: true, submittedAt: true, categoryId: true, views: true, category: { select: { name: true } } },
   });
   let myArticles: any[] = [];
   if (student) {

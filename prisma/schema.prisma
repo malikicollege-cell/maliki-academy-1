@@ -295,6 +295,7 @@ model Article {
   sources     String?
   status      String   @default("PENDING")
   rejectReason String?
+  views       Int      @default(0) // عدد مشاهدات المقال
   submittedAt DateTime @default(now())
   reviewedAt  DateTime?
   createdAt DateTime @default(now())
