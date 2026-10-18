@@ -1507,16 +1507,19 @@ function NewsForm({ onDone }: { onDone: () => void }) {
 // ============================================================================
 function CertPositionPicker({ courseId, templatePath, certPositions: initialPositions }: { courseId: string; templatePath: string; certPositions: string }) {
   const qc = useQueryClient();
-  const imgRef = useRef<HTMLImageElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
   const [activeField, setActiveField] = useState<"name" | "grade" | "date" | "serial">("name");
   const [showPicker, setShowPicker] = useState(false);
-  const [positions, setPositions] = useState<any>(() => {
-    try { return JSON.parse(initialPositions || "{}"); } catch { return {}; }
+  const [positions, setPositions] = useState<Record<string, { x: number; y: number }>>(() => {
+    try { const p = JSON.parse(initialPositions || "{}"); const r: any = {}; for (const k of ["name","grade","date","serial"]) if (p[k]) r[k] = p[k]; return r; } catch { return {}; }
   });
   const [fontSize, setFontSize] = useState<number>(() => {
     try { const p = JSON.parse(initialPositions || "{}"); return p.fontSize || 40; } catch { return 40; }
   });
+  const [zoom, setZoom] = useState<number>(100);
+  const [showGrid, setShowGrid] = useState<boolean>(true);
   const [dragging, setDragging] = useState<string | null>(null);
+  const [crosshair, setCrosshair] = useState<{ x: number; y: number } | null>(null);
 
   const save = useMutation({
     mutationFn: () => api(`/api/admin/courses/${courseId}`, { method: "PATCH", body: JSON.stringify({ courseId, data: { certPositions: JSON.stringify({ ...positions, fontSize }) } }) }),
@@ -1524,62 +1527,75 @@ function CertPositionPicker({ courseId, templatePath, certPositions: initialPosi
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const handleImageClick = (e: React.MouseEvent<HTMLImageElement>) => {
-    const img = imgRef.current;
-    if (!img) return;
-    const rect = img.getBoundingClientRect();
-    const x = (e.clientX - rect.left) / rect.width;
-    const y = (e.clientY - rect.top) / rect.height;
-    setPositions({ ...positions, [activeField]: { x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 } });
+  const getRelativePos = (clientX: number, clientY: number) => {
+    const el = containerRef.current;
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    const x = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const y = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+    return { x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 };
   };
 
-  // Drag a marker to reposition it
-  const handleMarkerDrag = (field: string, e: React.MouseEvent) => {
+  const handleImageClick = (e: React.MouseEvent) => {
+    if (dragging) return;
+    const pos = getRelativePos(e.clientX, e.clientY);
+    if (!pos) return;
+    setPositions({ ...positions, [activeField]: pos });
+  };
+
+  const handleMarkerDragStart = (field: string, e: React.MouseEvent) => {
     e.stopPropagation();
+    e.preventDefault();
     setDragging(field);
   };
 
   const handleMouseMove = (e: React.MouseEvent) => {
-    if (!dragging) return;
-    const img = imgRef.current;
-    if (!img) return;
-    const rect = img.getBoundingClientRect();
-    const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    const y = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
-    setPositions({ ...positions, [dragging]: { x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 } });
+    const pos = getRelativePos(e.clientX, e.clientY);
+    if (!pos) return;
+    setCrosshair(pos);
+    if (dragging) {
+      setPositions({ ...positions, [dragging]: pos });
+    }
   };
 
-  const handleMouseUp = () => setDragging(null);
+  const handleMouseUp = () => { setDragging(null); };
+  const handleMouseLeave = () => { setDragging(null); setCrosshair(null); };
 
-  // Fine-tune with buttons
   const nudge = (field: string, dx: number, dy: number) => {
     const cur = positions[field] || { x: 0.5, y: 0.5 };
-    setPositions({ ...positions, [field]: { x: Math.max(0, Math.min(1, cur.x + dx)), y: Math.max(0, Math.min(1, cur.y + dy)) } });
+    setPositions({ ...positions, [field]: { x: Math.max(0, Math.min(1, Math.round((cur.x + dx) * 1000) / 1000)), y: Math.max(0, Math.min(1, Math.round((cur.y + dy) * 1000) / 1000)) } });
+  };
+
+  const setExactPos = (field: string, axis: "x" | "y", value: number) => {
+    const cur = positions[field] || { x: 0.5, y: 0.5 };
+    const v = Math.max(0, Math.min(1, value / 100));
+    setPositions({ ...positions, [field]: { ...cur, [axis]: v } });
   };
 
   const resetPositions = () => {
     setPositions({});
     setFontSize(40);
-    toast.info("تم مسح المواضع المخصصة. سيتم استخدام المواضع الافتراضية.");
+    toast.info("تم مسح المواضع المخصصة.");
   };
 
   if (!templatePath) return null;
 
   const fields = [
-    { key: "name" as const, label: "الاسم", sample: "محمد عبد الله أحمد", color: "#0f3a22", bg: "bg-primary", border: "border-primary" },
-    { key: "grade" as const, label: "التقدير", sample: "التقدير: ممتاز", color: "#7a5a12", bg: "bg-accent", border: "border-accent" },
-    { key: "date" as const, label: "التاريخ", sample: "صدرت بتاريخ: 2026/10/18", color: "#3a3320", bg: "bg-primary/70", border: "border-primary/70" },
-    { key: "serial" as const, label: "الرقم التسلسلي", sample: "MF-2026-000001", color: "#6b6450", bg: "bg-muted-foreground", border: "border-muted-foreground" },
+    { key: "name" as const, label: "اسم الطالب", sample: "محمد عبد الله أحمد العتيبي", color: "#0f3a22", bg: "bg-primary", dot: "#103030" },
+    { key: "grade" as const, label: "التقدير", sample: "التقدير: ممتاز", color: "#7a5a12", bg: "bg-accent", dot: "#d0a020" },
+    { key: "date" as const, label: "التاريخ", sample: "صدرت بتاريخ: 2026/10/18", color: "#3a3320", bg: "bg-primary/70", dot: "#2a6055" },
+    { key: "serial" as const, label: "رقم الشهادة", sample: "MF-2026-000001", color: "#6b6450", bg: "bg-muted-foreground", dot: "#8a8270" },
   ];
 
   const activeLabel = fields.find((f) => f.key === activeField)?.label || "";
+  const activePos = positions[activeField];
 
   return (
     <div className="space-y-3 rounded-lg border border-border p-3 bg-muted/30">
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div>
           <h4 className="font-bold text-primary text-sm">تحديد مواضع الحقول على الشهادة</h4>
-          <p className="text-[11px] text-muted-foreground mt-0.5">اضغط على الصورة لتحديد مكان الحقل، أو اسحب المؤشر لتعديل موضعه بدقة.</p>
+          <p className="text-[11px] text-muted-foreground mt-0.5">اضغط على الصورة لوضع الحقل — اسحب المؤشر للتعديل — استخدم الأزرار للضبط الدقيق.</p>
         </div>
         <Button size="sm" variant="outline" onClick={() => setShowPicker(!showPicker)}>
           {showPicker ? "إخفاء" : "تحديد المواضع"}
@@ -1588,116 +1604,173 @@ function CertPositionPicker({ courseId, templatePath, certPositions: initialPosi
 
       {showPicker && (
         <>
+          {/* Toolbar */}
+          <div className="flex items-center gap-3 flex-wrap rounded-lg border border-border bg-background p-2">
+            {/* Zoom */}
+            <div className="flex items-center gap-1">
+              <span className="text-[11px] text-muted-foreground">تكبير:</span>
+              <button onClick={() => setZoom(Math.max(50, zoom - 25))} className="w-6 h-6 rounded border border-border hover:bg-muted text-xs">−</button>
+              <span className="text-[11px] font-mono w-10 text-center text-primary">{zoom}%</span>
+              <button onClick={() => setZoom(Math.min(300, zoom + 25))} className="w-6 h-6 rounded border border-border hover:bg-muted text-xs">+</button>
+            </div>
+            {/* Grid toggle */}
+            <button onClick={() => setShowGrid(!showGrid)} className={`text-[11px] px-2 py-1 rounded border ${showGrid ? "bg-primary text-primary-foreground border-primary" : "border-border hover:bg-muted"}`}>شبكة</button>
+            {/* Font size */}
+            <div className="flex items-center gap-1">
+              <span className="text-[11px] text-muted-foreground">حجم الخط:</span>
+              <input type="range" min={20} max={80} value={fontSize} onChange={(e) => setFontSize(Number(e.target.value))} className="w-20" />
+              <span className="text-[11px] font-mono text-primary w-8">{fontSize}</span>
+            </div>
+          </div>
+
           {/* Field selector */}
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs text-muted-foreground">الحقل النشط:</span>
             {fields.map((f) => (
-              <button
-                key={f.key}
-                onClick={() => setActiveField(f.key)}
-                className={`text-xs px-3 py-1.5 rounded-lg border transition-all flex items-center gap-1.5 ${activeField === f.key ? `${f.bg} text-white ${f.border} shadow-sm` : "border-border hover:bg-muted/50 bg-background"}`}
-              >
+              <button key={f.key} onClick={() => setActiveField(f.key)}
+                className={`text-xs px-3 py-1.5 rounded-lg border transition-all flex items-center gap-1.5 ${activeField === f.key ? `${f.bg} text-white shadow-sm` : "border-border hover:bg-muted/50 bg-background"}`}>
+                <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: f.dot }} />
                 {f.label}
                 {positions[f.key] && <CheckCircle2 className="w-3 h-3" />}
               </button>
             ))}
           </div>
 
-          {/* Certificate image with click + drag overlay */}
-          <div
-            className="relative rounded-lg overflow-hidden border-2 border-accent/40 cursor-crosshair bg-muted/20"
-            onMouseMove={handleMouseMove}
-            onMouseUp={handleMouseUp}
-            onMouseLeave={handleMouseUp}
-          >
-            <img
-              ref={imgRef}
-              src={templatePath}
-              alt="قالب الشهادة"
-              className="w-full h-auto select-none block"
+          {/* Certificate image area with zoom + grid + crosshair */}
+          <div className="overflow-auto rounded-lg border-2 border-accent/40 bg-muted/20" style={{ maxHeight: "500px" }}>
+            <div
+              ref={containerRef}
+              className="relative cursor-crosshair inline-block"
+              style={{ width: `${zoom}%`, minWidth: "100%" }}
+              onMouseMove={handleMouseMove}
+              onMouseUp={handleMouseUp}
+              onMouseLeave={handleMouseLeave}
               onClick={handleImageClick}
-              draggable={false}
-            />
-            {/* Live preview text + draggable markers */}
-            {fields.map((f) => {
-              const pos = positions[f.key];
-              if (!pos) return null;
-              const isActive = activeField === f.key;
-              const fs = f.key === "serial" ? Math.round(fontSize * 0.55) : f.key === "date" ? Math.round(fontSize * 0.7) : f.key === "grade" ? Math.round(fontSize * 0.85) : fontSize;
-              return (
-                <div
-                  key={f.key}
-                  className="absolute cursor-move"
-                  style={{
-                    left: `${pos.x * 100}%`,
-                    top: `${pos.y * 100}%`,
-                    transform: "translate(-50%, -50%)",
-                    zIndex: isActive ? 20 : 10,
-                  }}
-                  onMouseDown={(e) => handleMarkerDrag(f.key, e)}
-                  onClick={(e) => { e.stopPropagation(); setActiveField(f.key); }}
-                >
-                  {/* Live text preview */}
-                  <div
-                    className="whitespace-nowrap font-bold text-center pointer-events-none"
-                    style={{
-                      fontSize: `${fs * 0.15}px`,
-                      color: f.color,
-                      textShadow: "0 1px 3px rgba(255,255,255,0.7)",
-                      direction: f.key === "serial" ? "ltr" : "rtl",
-                      fontFamily: "'Cairo','Amiri',sans-serif",
-                      letterSpacing: f.key === "serial" ? "1px" : "0",
-                    }}
-                  >
-                    {f.sample}
-                  </div>
-                  {/* Draggable marker dot */}
-                  <div
-                    className={`absolute -top-1 -right-1 w-4 h-4 rounded-full ${f.bg} ring-2 ring-white shadow-md flex items-center justify-center ${isActive ? "scale-125" : ""} transition-transform`}
-                  >
-                    <span className="text-[7px] text-white font-bold">
-                      {f.key === "name" ? "ا" : f.key === "grade" ? "ق" : f.key === "date" ? "خ" : "ر"}
-                    </span>
-                  </div>
-                  {/* Label */}
-                  <span className="absolute -bottom-4 left-1/2 -translate-x-1/2 text-[9px] bg-background/90 px-1.5 py-0.5 rounded whitespace-nowrap border border-border pointer-events-none">{f.label}</span>
+            >
+              <img src={templatePath} alt="قالب الشهادة" className="w-full h-auto select-none block pointer-events-none" draggable={false} />
+
+              {/* Grid overlay */}
+              {showGrid && (
+                <div className="absolute inset-0 pointer-events-none">
+                  {Array.from({ length: 19 }, (_, i) => (
+                    <div key={`v${i}`} className="absolute top-0 bottom-0 border-l border-primary/10" style={{ left: `${(i + 1) * 5}%` }} />
+                  ))}
+                  {Array.from({ length: 19 }, (_, i) => (
+                    <div key={`h${i}`} className="absolute left-0 right-0 border-t border-primary/10" style={{ top: `${(i + 1) * 5}%` }} />
+                  ))}
+                  {/* Center lines */}
+                  <div className="absolute top-0 bottom-0 border-l border-accent/30" style={{ left: "50%" }} />
+                  <div className="absolute left-0 right-0 border-t border-accent/30" style={{ top: "50%" }} />
                 </div>
-              );
-            })}
+              )}
+
+              {/* Crosshair following mouse */}
+              {crosshair && !dragging && (
+                <div className="absolute inset-0 pointer-events-none">
+                  <div className="absolute top-0 bottom-0 border-l border-accent/50 border-dashed" style={{ left: `${crosshair.x * 100}%` }} />
+                  <div className="absolute left-0 right-0 border-t border-accent/50 border-dashed" style={{ top: `${crosshair.y * 100}%` }} />
+                  <div className="absolute bg-background/90 text-[10px] font-mono text-primary px-1.5 py-0.5 rounded border border-border" style={{ left: `${crosshair.x * 100}%`, top: `${crosshair.y * 100}%`, transform: "translate(8px, 8px)" }} dir="ltr">
+                    {Math.round(crosshair.x * 100)}%, {Math.round(crosshair.y * 100)}%
+                  </div>
+                </div>
+              )}
+
+              {/* Field markers with live text */}
+              {fields.map((f) => {
+                const pos = positions[f.key];
+                if (!pos) return null;
+                const isActive = activeField === f.key;
+                const scale = zoom / 100;
+                const fs = f.key === "serial" ? Math.round(fontSize * 0.55) : f.key === "date" ? Math.round(fontSize * 0.7) : f.key === "grade" ? Math.round(fontSize * 0.85) : fontSize;
+                const displayFs = Math.max(10, fs * 0.15 * scale);
+                return (
+                  <div key={f.key} className="absolute" style={{ left: `${pos.x * 100}%`, top: `${pos.y * 100}%`, transform: "translate(-50%, -50%)", zIndex: isActive ? 30 : 20 }}
+                    onMouseDown={(e) => handleMarkerDragStart(f.key, e)}
+                    onClick={(e) => { e.stopPropagation(); setActiveField(f.key); }}
+                  >
+                    {/* Live text */}
+                    <div className="whitespace-nowrap font-bold text-center" style={{ fontSize: `${displayFs}px`, color: f.color, textShadow: "0 1px 3px rgba(255,255,255,0.8)", direction: f.key === "serial" ? "ltr" : "rtl", fontFamily: "'Cairo','Amiri',sans-serif", letterSpacing: f.key === "serial" ? "1px" : "0", cursor: "move" }}>
+                      {f.sample}
+                    </div>
+                    {/* Marker dot */}
+                    <div className={`absolute -top-1.5 -right-1.5 rounded-full ring-2 ring-white shadow-md flex items-center justify-center ${isActive ? "scale-150" : ""} transition-transform`} style={{ width: isActive ? "20px" : "14px", height: isActive ? "20px" : "14px", backgroundColor: f.dot }}>
+                      <span className="text-[7px] text-white font-bold">{f.key === "name" ? "ا" : f.key === "grade" ? "ق" : f.key === "date" ? "خ" : "ر"}</span>
+                    </div>
+                    {/* Label tag */}
+                    <span className="absolute -bottom-5 left-1/2 -translate-x-1/2 text-[9px] bg-background/95 px-1.5 py-0.5 rounded whitespace-nowrap border border-border font-medium">{f.label}</span>
+                    {/* Active field crosshair lines */}
+                    {isActive && (
+                      <div className="absolute pointer-events-none" style={{ left: 0, top: 0 }}>
+                        <div className="absolute border-l border-dashed border-primary/40" style={{ height: "100vh", left: 0, top: "-50vh" }} />
+                        <div className="absolute border-t border-dashed border-primary/40" style={{ width: "100vw", left: "-50vw", top: 0 }} />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
-          {/* Fine-tune controls for the active field */}
-          {positions[activeField] && (
-            <div className="rounded-lg border border-border bg-background p-3 space-y-2">
-              <div className="text-xs font-bold text-primary">تعديل دقيق: {activeLabel}</div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-[11px] text-muted-foreground">تحريك:</span>
-                <button onClick={() => nudge(activeField, 0, -0.005)} className="w-7 h-7 rounded border border-border hover:bg-muted flex items-center justify-center text-xs">↑</button>
-                <button onClick={() => nudge(activeField, 0, 0.005)} className="w-7 h-7 rounded border border-border hover:bg-muted flex items-center justify-center text-xs">↓</button>
-                <button onClick={() => nudge(activeField, -0.005, 0)} className="w-7 h-7 rounded border border-border hover:bg-muted flex items-center justify-center text-xs">→</button>
-                <button onClick={() => nudge(activeField, 0.005, 0)} className="w-7 h-7 rounded border border-border hover:bg-muted flex items-center justify-center text-xs">←</button>
-                <span className="text-[11px] text-muted-foreground mr-2">| الموضع:</span>
-                <span className="text-[11px] font-mono text-primary" dir="ltr">X: {(positions[activeField].x * 100).toFixed(1)}% Y: {(positions[activeField].y * 100).toFixed(1)}%</span>
+          {/* Precision control panel for active field */}
+          <div className="rounded-lg border border-primary/30 bg-background p-3 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="text-xs font-bold text-primary flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: fields.find(f => f.key === activeField)?.dot }} />
+                ضبط دقيق: {activeLabel}
               </div>
-              {/* Font size slider */}
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] text-muted-foreground">حجم الخط:</span>
-                <input type="range" min={20} max={80} value={fontSize} onChange={(e) => setFontSize(Number(e.target.value))} className="flex-1 max-w-[200px]" />
-                <span className="text-[11px] font-mono text-primary w-8">{fontSize}px</span>
-              </div>
+              {activePos && <span className="text-[10px] text-muted-foreground" dir="ltr">X: {(activePos.x * 100).toFixed(1)}% — Y: {(activePos.y * 100).toFixed(1)}%</span>}
             </div>
-          )}
 
-          <p className="text-[11px] text-muted-foreground text-center">
-            اضغط على الصورة لوضع الحقل النشط ({activeLabel})، أو اسحب المؤشر لتعديل موضعه. النص المعروض هو معاينة حية.
-          </p>
+            {activePos ? (
+              <>
+                {/* Nudge buttons */}
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] text-muted-foreground w-12">تحريك</span>
+                  <div className="grid grid-cols-3 gap-1 w-fit">
+                    <span></span>
+                    <button onClick={() => nudge(activeField, 0, -0.001)} className="w-8 h-8 rounded border border-border hover:bg-primary hover:text-primary-foreground flex items-center justify-center text-sm transition-colors">↑</button>
+                    <span></span>
+                    <button onClick={() => nudge(activeField, -0.001, 0)} className="w-8 h-8 rounded border border-border hover:bg-primary hover:text-primary-foreground flex items-center justify-center text-sm transition-colors">→</button>
+                    <button onClick={() => nudge(activeField, 0, 0.001)} className="w-8 h-8 rounded border border-border hover:bg-primary hover:text-primary-foreground flex items-center justify-center text-sm transition-colors">↓</button>
+                    <button onClick={() => nudge(activeField, 0.001, 0)} className="w-8 h-8 rounded border border-border hover:bg-primary hover:text-primary-foreground flex items-center justify-center text-sm transition-colors">←</button>
+                  </div>
+                  <span className="text-[10px] text-muted-foreground mr-3">خطوة 0.1%</span>
+                </div>
 
-          {/* Save / Reset buttons */}
-          <div className="flex gap-2">
+                {/* Exact X/Y inputs */}
+                <div className="flex items-center gap-3 flex-wrap">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] text-muted-foreground w-8">X%</span>
+                    <input type="number" min={0} max={100} step={0.1} value={Math.round(activePos.x * 1000) / 10} onChange={(e) => setExactPos(activeField, "x", Number(e.target.value))} className="w-16 text-center border border-border rounded px-1 py-0.5 text-xs" dir="ltr" />
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] text-muted-foreground w-8">Y%</span>
+                    <input type="number" min={0} max={100} step={0.1} value={Math.round(activePos.y * 1000) / 10} onChange={(e) => setExactPos(activeField, "y", Number(e.target.value))} className="w-16 text-center border border-border rounded px-1 py-0.5 text-xs" dir="ltr" />
+                  </div>
+                  {/* Quick X sliders */}
+                  <div className="flex items-center gap-1.5 flex-1 min-w-[120px]">
+                    <span className="text-[10px] text-muted-foreground">X</span>
+                    <input type="range" min={0} max={100} step={0.1} value={activePos.x * 100} onChange={(e) => setExactPos(activeField, "x", Number(e.target.value))} className="flex-1" />
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-1 min-w-[120px]">
+                    <span className="text-[10px] text-muted-foreground">Y</span>
+                    <input type="range" min={0} max={100} step={0.1} value={activePos.y * 100} onChange={(e) => setExactPos(activeField, "y", Number(e.target.value))} className="flex-1" />
+                  </div>
+                </div>
+              </>
+            ) : (
+              <p className="text-[11px] text-muted-foreground">اضغط على الصورة لوضع هذا الحقل أولًا.</p>
+            )}
+          </div>
+
+          {/* Save / Reset */}
+          <div className="flex gap-2 items-center">
             <Button size="sm" className="gap-1" onClick={() => save.mutate()} disabled={save.isPending}>
               {save.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />} حفظ المواضع
             </Button>
             <Button size="sm" variant="ghost" onClick={resetPositions}>إعادة للوضع الافتراضي</Button>
+            <span className="text-[10px] text-muted-foreground mr-auto">
+              {Object.keys(positions).length}/4 حقول محددة
+            </span>
           </div>
         </>
       )}
