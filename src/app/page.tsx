@@ -37,7 +37,7 @@ function Router() {
   if (view === "quiz") return <QuizView courseId={courseId} lessonId={lessonId} exam={exam} />;
   if (view === "result") return <ResultView attemptId={attempt} />;
   if (view === "admin") return <AdminView />;
-  if (view === "articles") return <ArticlesView />;
+  if (view === "articles") return <ArticlesView articleId={id} />;
   if (view === "about") return <AboutView />;
   if (view === "news") return <NewsView id={id} />;
   return <HomeView />;

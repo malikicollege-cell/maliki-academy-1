@@ -17,7 +17,7 @@ import ReactMarkdown from "react-markdown";
 
 const MIN_ARTICLE_LENGTH = 2000;
 
-export function ArticlesView() {
+export function ArticlesView({ articleId }: { articleId?: string }) {
   const { go } = useNav();
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({
@@ -28,6 +28,9 @@ export function ArticlesView() {
   const [showForm, setShowForm] = useState(false);
   const [showGuidelines, setShowGuidelines] = useState(false);
   const [activeCat, setActiveCat] = useState<string>("all");
+
+  // If articleId is provided, show the article reading view
+  if (articleId) return <ArticleReader articleId={articleId} go={go} />;
 
   if (isLoading) return <div className="container mx-auto px-4 py-20 flex justify-center"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>;
 
@@ -108,23 +111,21 @@ export function ArticlesView() {
           ) : (
             <div className="space-y-4">
               {filteredAccepted.map((a) => (
-                <Card key={a.id} className="border-border">
-                  <CardContent className="p-5">
+                <Card key={a.id} className="border-border hover:border-primary/40 hover:shadow-md transition-all cursor-pointer" >
+                  <CardContent className="p-5" onClick={() => go("articles", { id: a.id })}>
                     <div className="flex items-center gap-2 mb-2 flex-wrap">
                       {a.category && <Badge variant="secondary" className="text-[10px]">{a.category.name}</Badge>}
                       <span className="text-[11px] text-muted-foreground">{new Date(a.submittedAt).toLocaleDateString("ar-EG")}</span>
                     </div>
-                    <h3 className="text-lg font-bold text-primary mb-1" style={{ fontFamily: "var(--font-amiri), serif" }}>{a.title}</h3>
+                    <h3 className="text-lg font-bold text-primary mb-1 hover:text-accent transition-colors" style={{ fontFamily: "var(--font-amiri), serif" }}>{a.title}</h3>
                     <div className="text-xs text-muted-foreground mb-3">بقلم: {a.authorName} {a.country ? `— ${a.country}` : ""}</div>
-                    <div className="prose prose-sm max-w-none text-foreground/90 leading-relaxed [&_p]:mb-3 [&_h2]:text-primary [&_h2]:font-bold [&_ul]:list-disc [&_ul]:pr-5" dir="rtl">
-                      <ReactMarkdown>{a.content?.slice(0, 1500) || ""}</ReactMarkdown>
+                    <div className="prose prose-sm max-w-none text-foreground/80 leading-relaxed line-clamp-3" dir="rtl">
+                      <ReactMarkdown>{a.content?.slice(0, 500) || ""}</ReactMarkdown>
                     </div>
-                    {a.sources && (
-                      <div className="mt-3 pt-3 border-t border-border">
-                        <div className="text-xs font-bold text-primary mb-1">المصادر:</div>
-                        <div className="prose prose-sm text-muted-foreground" dir="rtl"><ReactMarkdown>{a.sources}</ReactMarkdown></div>
-                      </div>
-                    )}
+                    <div className="flex items-center gap-1 text-sm font-semibold text-primary mt-3 opacity-70">
+                      <span>اقرأ المقال كاملًا</span>
+                      <span className="text-accent">←</span>
+                    </div>
                   </CardContent>
                 </Card>
               ))}
@@ -222,5 +223,91 @@ function ArticleForm({ categories, onDone }: { categories: any[]; onDone: () => 
         </Button>
       </CardContent>
     </Card>
+  );
+}
+
+// ============================================================================
+// ArticleReader — full article reading view (shown when articleId is in the URL)
+// ============================================================================
+function ArticleReader({ articleId, go }: { articleId: string; go: any }) {
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ["article", articleId],
+    queryFn: () => api<{ article: any }>(`/api/articles/${articleId}`),
+  });
+
+  if (isLoading) return <div className="container mx-auto px-4 py-20 flex justify-center"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>;
+  if (isError || !data?.article) return (
+    <div className="container mx-auto px-4 py-16 text-center">
+      <p className="text-muted-foreground mb-4">المقال غير موجود أو غير منشور.</p>
+      <Button variant="outline" onClick={() => go("articles")} className="gap-1.5"><FileText className="w-4 h-4" /> العودة إلى المقالات</Button>
+    </div>
+  );
+
+  const a = data.article;
+  return (
+    <div className="container mx-auto px-4 py-8 max-w-3xl">
+      <Button variant="ghost" size="sm" onClick={() => go("articles")} className="gap-1.5 mb-4 text-muted-foreground hover:text-primary">
+        <span>→</span> العودة إلى المقالات
+      </Button>
+
+      <Card className="border-border overflow-hidden mb-6">
+        <CardContent className="p-5 sm:p-8">
+          {/* Category + date */}
+          <div className="flex items-center gap-2 mb-3 flex-wrap">
+            {a.category && <Badge variant="secondary" className="text-[10px]">{a.category.name}</Badge>}
+            <span className="text-[11px] text-muted-foreground">{new Date(a.submittedAt).toLocaleDateString("ar-EG", { year: "numeric", month: "long", day: "numeric" })}</span>
+          </div>
+
+          {/* Title */}
+          <h1 className="text-2xl sm:text-3xl font-bold text-primary mb-3" style={{ fontFamily: "var(--font-amiri), serif" }}>{a.title}</h1>
+
+          {/* Author info */}
+          <div className="flex items-center gap-2 text-sm text-muted-foreground mb-6 pb-4 border-b border-border">
+            <div className="grid place-items-center w-10 h-10 rounded-full bg-primary/10 text-primary font-bold text-sm shrink-0">
+              {a.authorName?.charAt(0) || "؟"}
+            </div>
+            <div>
+              <div className="font-medium text-foreground">{a.authorName}</div>
+              {a.country && <div className="text-xs">{a.country}</div>}
+            </div>
+          </div>
+
+          {/* Article content (full Markdown) */}
+          <div className="prose prose-sm sm:prose-base max-w-none text-foreground leading-loose
+            [&_h1]:text-primary [&_h1]:font-bold [&_h1]:text-2xl [&_h1]:mb-4 [&_h1]:mt-6
+            [&_h2]:text-primary [&_h2]:font-bold [&_h2]:text-xl [&_h2]:mt-6 [&_h2]:mb-3
+            [&_h3]:text-primary [&_h3]:font-semibold [&_h3]:text-lg [&_h3]:mt-4 [&_h3]:mb-2
+            [&_p]:mb-4 [&_p]:leading-relaxed [&_p]:text-justify
+            [&_ul]:list-disc [&_ul]:pr-6 [&_ul]:mb-4
+            [&_ol]:list-decimal [&_ol]:pr-6 [&_ol]:mb-4
+            [&_li]:mb-1.5
+            [&_blockquote]:border-r-4 [&_blockquote]:border-accent [&_blockquote]:pr-4 [&_blockquote]:text-muted-foreground [&_blockquote]:italic [&_blockquote]:bg-muted/30 [&_blockquote]:py-2
+            [&_a]:text-primary [&_a]:underline
+            [&_strong]:text-primary [&_strong]:font-semibold
+            [&_img]:rounded-lg [&_img]:max-w-full [&_img]:my-4" dir="rtl">
+            <ReactMarkdown>{a.content || ""}</ReactMarkdown>
+          </div>
+
+          {/* Sources */}
+          {a.sources && (
+            <div className="mt-6 pt-4 border-t border-border">
+              <h3 className="text-sm font-bold text-primary mb-2">المصادر والمراجع</h3>
+              <div className="prose prose-sm text-muted-foreground
+                [&_ol]:list-decimal [&_ol]:pr-6
+                [&_ul]:list-disc [&_ul]:pr-6
+                [&_li]:mb-1" dir="rtl">
+                <ReactMarkdown>{a.sources}</ReactMarkdown>
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <div className="text-center">
+        <Button variant="outline" onClick={() => go("articles")} className="gap-1.5">
+          <FileText className="w-4 h-4" /> العودة إلى المقالات
+        </Button>
+      </div>
+    </div>
   );
 }

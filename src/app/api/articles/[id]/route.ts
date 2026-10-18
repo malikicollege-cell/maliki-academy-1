@@ -1,0 +1,27 @@
+import { NextRequest, NextResponse } from "next/server";
+import { db } from "@/lib/db";
+
+// GET /api/articles/[id] — single accepted article (full content) for the reading view
+export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const article = await db.article.findUnique({
+    where: { id },
+    include: { category: { select: { name: true } } },
+  });
+  if (!article || article.status !== "ACCEPTED") {
+    return NextResponse.json({ error: "المقال غير موجود أو غير منشور." }, { status: 404 });
+  }
+  return NextResponse.json({
+    article: {
+      id: article.id,
+      title: article.title,
+      authorName: article.authorName,
+      email: article.email,
+      country: article.country,
+      content: article.content,
+      sources: article.sources,
+      submittedAt: article.submittedAt,
+      category: article.category,
+    },
+  });
+}
