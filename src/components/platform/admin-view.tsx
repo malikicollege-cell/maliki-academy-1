@@ -1513,9 +1513,13 @@ function CertPositionPicker({ courseId, templatePath, certPositions: initialPosi
   const [positions, setPositions] = useState<any>(() => {
     try { return JSON.parse(initialPositions || "{}"); } catch { return {}; }
   });
+  const [fontSize, setFontSize] = useState<number>(() => {
+    try { const p = JSON.parse(initialPositions || "{}"); return p.fontSize || 40; } catch { return 40; }
+  });
+  const [dragging, setDragging] = useState<string | null>(null);
 
   const save = useMutation({
-    mutationFn: () => api(`/api/admin/courses/${courseId}`, { method: "PATCH", body: JSON.stringify({ courseId, data: { certPositions: JSON.stringify(positions) } }) }),
+    mutationFn: () => api(`/api/admin/courses/${courseId}`, { method: "PATCH", body: JSON.stringify({ courseId, data: { certPositions: JSON.stringify({ ...positions, fontSize }) } }) }),
     onSuccess: () => { toast.success("تم حفظ مواضع الحقول على الشهادة."); qc.invalidateQueries({ queryKey: ["admin-courses"] }); },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -1529,26 +1533,53 @@ function CertPositionPicker({ courseId, templatePath, certPositions: initialPosi
     setPositions({ ...positions, [activeField]: { x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 } });
   };
 
+  // Drag a marker to reposition it
+  const handleMarkerDrag = (field: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setDragging(field);
+  };
+
+  const handleMouseMove = (e: React.MouseEvent) => {
+    if (!dragging) return;
+    const img = imgRef.current;
+    if (!img) return;
+    const rect = img.getBoundingClientRect();
+    const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const y = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+    setPositions({ ...positions, [dragging]: { x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 } });
+  };
+
+  const handleMouseUp = () => setDragging(null);
+
+  // Fine-tune with buttons
+  const nudge = (field: string, dx: number, dy: number) => {
+    const cur = positions[field] || { x: 0.5, y: 0.5 };
+    setPositions({ ...positions, [field]: { x: Math.max(0, Math.min(1, cur.x + dx)), y: Math.max(0, Math.min(1, cur.y + dy)) } });
+  };
+
   const resetPositions = () => {
     setPositions({});
+    setFontSize(40);
     toast.info("تم مسح المواضع المخصصة. سيتم استخدام المواضع الافتراضية.");
   };
 
   if (!templatePath) return null;
 
   const fields = [
-    { key: "name" as const, label: "الاسم", color: "#0f3a22", bg: "bg-primary" },
-    { key: "grade" as const, label: "التقدير", color: "#7a5a12", bg: "bg-accent" },
-    { key: "date" as const, label: "التاريخ", color: "#3a3320", bg: "bg-primary/70" },
-    { key: "serial" as const, label: "الرقم التسلسلي", color: "#6b6450", bg: "bg-muted-foreground" },
+    { key: "name" as const, label: "الاسم", sample: "محمد عبد الله أحمد", color: "#0f3a22", bg: "bg-primary", border: "border-primary" },
+    { key: "grade" as const, label: "التقدير", sample: "التقدير: ممتاز", color: "#7a5a12", bg: "bg-accent", border: "border-accent" },
+    { key: "date" as const, label: "التاريخ", sample: "صدرت بتاريخ: 2026/10/18", color: "#3a3320", bg: "bg-primary/70", border: "border-primary/70" },
+    { key: "serial" as const, label: "الرقم التسلسلي", sample: "MF-2026-000001", color: "#6b6450", bg: "bg-muted-foreground", border: "border-muted-foreground" },
   ];
+
+  const activeLabel = fields.find((f) => f.key === activeField)?.label || "";
 
   return (
     <div className="space-y-3 rounded-lg border border-border p-3 bg-muted/30">
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div>
           <h4 className="font-bold text-primary text-sm">تحديد مواضع الحقول على الشهادة</h4>
-          <p className="text-[11px] text-muted-foreground mt-0.5">اضغط على الصورة لتحديد مكان كل حقل. يُستخدم عند إصدار الشهادات.</p>
+          <p className="text-[11px] text-muted-foreground mt-0.5">اضغط على الصورة لتحديد مكان الحقل، أو اسحب المؤشر لتعديل موضعه بدقة.</p>
         </div>
         <Button size="sm" variant="outline" onClick={() => setShowPicker(!showPicker)}>
           {showPicker ? "إخفاء" : "تحديد المواضع"}
@@ -1564,48 +1595,102 @@ function CertPositionPicker({ courseId, templatePath, certPositions: initialPosi
               <button
                 key={f.key}
                 onClick={() => setActiveField(f.key)}
-                className={`text-xs px-3 py-1 rounded-full border transition-colors flex items-center gap-1.5 ${activeField === f.key ? "bg-primary text-primary-foreground border-primary" : "border-border hover:bg-muted/50"}`}
+                className={`text-xs px-3 py-1.5 rounded-lg border transition-all flex items-center gap-1.5 ${activeField === f.key ? `${f.bg} text-white ${f.border} shadow-sm` : "border-border hover:bg-muted/50 bg-background"}`}
               >
-                <span className={`w-2 h-2 rounded-full ${f.bg}`} />
                 {f.label}
                 {positions[f.key] && <CheckCircle2 className="w-3 h-3" />}
               </button>
             ))}
           </div>
 
-          {/* Certificate image with click overlay */}
-          <div className="relative rounded-lg overflow-hidden border-2 border-accent/40 cursor-crosshair" style={{ maxHeight: "400px" }}>
+          {/* Certificate image with click + drag overlay */}
+          <div
+            className="relative rounded-lg overflow-hidden border-2 border-accent/40 cursor-crosshair bg-muted/20"
+            onMouseMove={handleMouseMove}
+            onMouseUp={handleMouseUp}
+            onMouseLeave={handleMouseUp}
+          >
             <img
               ref={imgRef}
               src={templatePath}
               alt="قالب الشهادة"
-              className="w-full h-auto select-none"
+              className="w-full h-auto select-none block"
               onClick={handleImageClick}
               draggable={false}
             />
-            {/* Markers for positioned fields */}
+            {/* Live preview text + draggable markers */}
             {fields.map((f) => {
               const pos = positions[f.key];
               if (!pos) return null;
+              const isActive = activeField === f.key;
+              const fs = f.key === "serial" ? Math.round(fontSize * 0.55) : f.key === "date" ? Math.round(fontSize * 0.7) : f.key === "grade" ? Math.round(fontSize * 0.85) : fontSize;
               return (
                 <div
                   key={f.key}
-                  className="absolute pointer-events-none flex items-center justify-center"
+                  className="absolute cursor-move"
                   style={{
                     left: `${pos.x * 100}%`,
                     top: `${pos.y * 100}%`,
                     transform: "translate(-50%, -50%)",
+                    zIndex: isActive ? 20 : 10,
                   }}
+                  onMouseDown={(e) => handleMarkerDrag(f.key, e)}
+                  onClick={(e) => { e.stopPropagation(); setActiveField(f.key); }}
                 >
-                  <div className={`w-5 h-5 rounded-full ${f.bg} ring-2 ring-white shadow-lg flex items-center justify-center`}>
-                    <span className="text-[8px] text-white font-bold">{f.key === "name" ? "ا" : f.key === "grade" ? "ت" : f.key === "date" ? "ت" : "ر"}</span>
+                  {/* Live text preview */}
+                  <div
+                    className="whitespace-nowrap font-bold text-center pointer-events-none"
+                    style={{
+                      fontSize: `${fs * 0.15}px`,
+                      color: f.color,
+                      textShadow: "0 1px 3px rgba(255,255,255,0.7)",
+                      direction: f.key === "serial" ? "ltr" : "rtl",
+                      fontFamily: "'Cairo','Amiri',sans-serif",
+                      letterSpacing: f.key === "serial" ? "1px" : "0",
+                    }}
+                  >
+                    {f.sample}
                   </div>
-                  <span className="absolute -bottom-5 text-[10px] bg-background/90 px-1.5 py-0.5 rounded whitespace-nowrap border border-border">{f.label}</span>
+                  {/* Draggable marker dot */}
+                  <div
+                    className={`absolute -top-1 -right-1 w-4 h-4 rounded-full ${f.bg} ring-2 ring-white shadow-md flex items-center justify-center ${isActive ? "scale-125" : ""} transition-transform`}
+                  >
+                    <span className="text-[7px] text-white font-bold">
+                      {f.key === "name" ? "ا" : f.key === "grade" ? "ق" : f.key === "date" ? "خ" : "ر"}
+                    </span>
+                  </div>
+                  {/* Label */}
+                  <span className="absolute -bottom-4 left-1/2 -translate-x-1/2 text-[9px] bg-background/90 px-1.5 py-0.5 rounded whitespace-nowrap border border-border pointer-events-none">{f.label}</span>
                 </div>
               );
             })}
           </div>
-          <p className="text-[11px] text-muted-foreground text-center">اضغط على الصورة في المكان الذي تريد وضع الحقل النشط فيه ({fields.find((f) => f.key === activeField)?.label})</p>
+
+          {/* Fine-tune controls for the active field */}
+          {positions[activeField] && (
+            <div className="rounded-lg border border-border bg-background p-3 space-y-2">
+              <div className="text-xs font-bold text-primary">تعديل دقيق: {activeLabel}</div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-[11px] text-muted-foreground">تحريك:</span>
+                <button onClick={() => nudge(activeField, 0, -0.005)} className="w-7 h-7 rounded border border-border hover:bg-muted flex items-center justify-center text-xs">↑</button>
+                <button onClick={() => nudge(activeField, 0, 0.005)} className="w-7 h-7 rounded border border-border hover:bg-muted flex items-center justify-center text-xs">↓</button>
+                <button onClick={() => nudge(activeField, -0.005, 0)} className="w-7 h-7 rounded border border-border hover:bg-muted flex items-center justify-center text-xs">→</button>
+                <button onClick={() => nudge(activeField, 0.005, 0)} className="w-7 h-7 rounded border border-border hover:bg-muted flex items-center justify-center text-xs">←</button>
+                <span className="text-[11px] text-muted-foreground mr-2">| الموضع:</span>
+                <span className="text-[11px] font-mono text-primary" dir="ltr">X: {(positions[activeField].x * 100).toFixed(1)}% Y: {(positions[activeField].y * 100).toFixed(1)}%</span>
+              </div>
+              {/* Font size slider */}
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] text-muted-foreground">حجم الخط:</span>
+                <input type="range" min={20} max={80} value={fontSize} onChange={(e) => setFontSize(Number(e.target.value))} className="flex-1 max-w-[200px]" />
+                <span className="text-[11px] font-mono text-primary w-8">{fontSize}px</span>
+              </div>
+            </div>
+          )}
+
+          <p className="text-[11px] text-muted-foreground text-center">
+            اضغط على الصورة لوضع الحقل النشط ({activeLabel})، أو اسحب المؤشر لتعديل موضعه. النص المعروض هو معاينة حية.
+          </p>
 
           {/* Save / Reset buttons */}
           <div className="flex gap-2">
