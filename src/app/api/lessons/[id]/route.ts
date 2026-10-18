@@ -26,6 +26,7 @@ export async function GET(
       sourceText: lesson.sourceText || "",
       conclusion: lesson.conclusion || "",
       links: safeParse(lesson.links, []),
+      images: safeParse(lesson.images, []),
       chapterTitle: lesson.chapter.title,
       courseId: lesson.courseId,
       order: lesson.order,

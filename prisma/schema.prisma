@@ -98,6 +98,7 @@ model Lesson {
   sourceText String   @default("")
   conclusion String   @default("")
   links      String   @default("[]") // JSON: [{title, url}]
+  images     String   @default("[]") // JSON: [path] — lesson images (unlimited)
   reference  String?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
@@ -293,6 +294,8 @@ model Article {
   country     String?
   content     String
   sources     String?
+  coverImage  String?  // optional cover image path
+  images      String   @default("[]") // JSON: [path] — up to 4 article images
   status      String   @default("PENDING")
   rejectReason String?
   views       Int      @default(0) // عدد مشاهدات المقال

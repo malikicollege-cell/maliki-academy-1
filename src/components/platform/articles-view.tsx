@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { FileText, Loader2, Plus, CheckCircle2, ScrollText, AlertCircle, Eye } from "lucide-react";
+import { FileText, Loader2, Plus, CheckCircle2, ScrollText, AlertCircle, Eye, Image as ImageIcon, XCircle } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 
 const MIN_ARTICLE_LENGTH = 2000;
@@ -110,8 +110,10 @@ export function ArticlesView({ articleId }: { articleId?: string }) {
             <Card className="border-border"><CardContent className="p-8 text-center text-muted-foreground">لا توجد مقالات منشورة في هذه الفئة.</CardContent></Card>
           ) : (
             <div className="space-y-4">
-              {filteredAccepted.map((a) => (
-                <Card key={a.id} className="border-border hover:border-primary/40 hover:shadow-md transition-all cursor-pointer" >
+              {filteredAccepted.map((a) => {
+                const coverImg = typeof a.coverImage === "string" && a.coverImage ? a.coverImage : null;
+                return (
+                <Card key={a.id} className="border-border hover:border-primary/40 hover:shadow-md transition-all cursor-pointer overflow-hidden" >
                   <CardContent className="p-5" onClick={() => go("articles", { id: a.id })}>
                     <div className="flex items-center gap-2 mb-2 flex-wrap">
                       {a.category && <Badge variant="secondary" className="text-[10px]">{a.category.name}</Badge>}
@@ -122,10 +124,19 @@ export function ArticlesView({ articleId }: { articleId?: string }) {
                         <span>{(a.views ?? 0).toLocaleString("ar-EG")}</span>
                       </span>
                     </div>
-                    <h3 className="text-lg font-bold text-primary mb-1 hover:text-accent transition-colors" style={{ fontFamily: "var(--font-amiri), serif" }}>{a.title}</h3>
-                    <div className="text-xs text-muted-foreground mb-3">بقلم: {a.authorName} {a.country ? `— ${a.country}` : ""}</div>
-                    <div className="prose prose-sm max-w-none text-foreground/80 leading-relaxed line-clamp-3" dir="rtl">
-                      <ReactMarkdown>{a.content?.slice(0, 500) || ""}</ReactMarkdown>
+                    <div className="flex gap-4">
+                      {coverImg && (
+                        <div className="shrink-0 w-20 h-20 sm:w-24 sm:h-24 rounded-lg overflow-hidden border border-border">
+                          <img src={coverImg} alt={a.title} className="w-full h-full object-cover" />
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <h3 className="text-lg font-bold text-primary mb-1 hover:text-accent transition-colors" style={{ fontFamily: "var(--font-amiri), serif" }}>{a.title}</h3>
+                        <div className="text-xs text-muted-foreground mb-3">بقلم: {a.authorName} {a.country ? `— ${a.country}` : ""}</div>
+                        <div className="prose prose-sm max-w-none text-foreground/80 leading-relaxed line-clamp-3" dir="rtl">
+                          <ReactMarkdown>{a.content?.slice(0, 500) || ""}</ReactMarkdown>
+                        </div>
+                      </div>
                     </div>
                     <div className="flex items-center gap-1 text-sm font-semibold text-primary mt-3 opacity-70">
                       <span>اقرأ المقال كاملًا</span>
@@ -133,7 +144,8 @@ export function ArticlesView({ articleId }: { articleId?: string }) {
                     </div>
                   </CardContent>
                 </Card>
-              ))}
+                );
+              })}
             </div>
           )}
         </TabsContent>
@@ -170,10 +182,35 @@ export function ArticlesView({ articleId }: { articleId?: string }) {
 }
 
 function ArticleForm({ categories, onDone }: { categories: any[]; onDone: () => void }) {
-  const [form, setForm] = useState({ title: "", authorName: "", email: "", country: "", content: "", sources: "", categoryId: "" });
+  const [form, setForm] = useState({ title: "", authorName: "", email: "", country: "", content: "", sources: "", categoryId: "", coverImage: "", images: [] as string[] });
+  const [uploadingCover, setUploadingCover] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const set = (k: string, v: any) => setForm((p) => ({ ...p, [k]: v }));
   const contentLength = form.content.length;
   const meetsMinLength = contentLength >= MIN_ARTICLE_LENGTH;
+  const MAX_IMAGES = 4;
+
+  const uploadFile = async (file: File): Promise<string> => {
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("dir", "article");
+    const res = await fetch("/api/admin/upload-image", { method: "POST", body: fd });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || "فشل الرفع.");
+    return d.path as string;
+  };
+
+  const onCoverUpload = async (file: File) => {
+    setUploadingCover(true);
+    try { const p = await uploadFile(file); set("coverImage", p); }
+    catch (e: any) { toast.error(e.message); } finally { setUploadingCover(false); }
+  };
+  const onImageUpload = async (file: File) => {
+    if (form.images.length >= MAX_IMAGES) { toast.error(`الحد الأقصى ${MAX_IMAGES} صور.`); return; }
+    setUploadingImage(true);
+    try { const p = await uploadFile(file); set("images", [...form.images, p]); }
+    catch (e: any) { toast.error(e.message); } finally { setUploadingImage(false); }
+  };
 
   const m = useMutation({
     mutationFn: () => {
@@ -223,6 +260,47 @@ function ArticleForm({ categories, onDone }: { categories: any[]; onDone: () => 
           </div>
         </div>
         <div className="space-y-1.5"><Label className="text-xs text-muted-foreground">المصادر (Markdown)</Label><Textarea rows={3} value={form.sources} onChange={(e) => set("sources", e.target.value)} className="font-mono text-xs" dir="rtl" /></div>
+
+        {/* Cover image (single, optional) */}
+        <div className="space-y-1.5 pt-2 border-t border-border">
+          <Label className="text-xs text-muted-foreground flex items-center gap-1.5"><ImageIcon className="w-3.5 h-3.5 text-accent" /> صورة الغلاف (اختياري)</Label>
+          {form.coverImage ? (
+            <div className="relative rounded-lg overflow-hidden border border-border max-w-sm">
+              <img src={form.coverImage} alt="صورة الغلاف" className="w-full h-40 object-cover" />
+              <button type="button" onClick={() => set("coverImage", "")} className="absolute top-1 left-1 bg-background/80 hover:bg-destructive hover:text-destructive-foreground rounded p-1 transition-colors"><XCircle className="w-4 h-4" /></button>
+            </div>
+          ) : (
+            <>
+              <Input type="file" accept="image/jpeg,image/png,image/webp,image/jpg" onChange={(e) => { const f = e.target.files?.[0]; if (f) onCoverUpload(f); e.target.value = ""; }} disabled={uploadingCover} />
+              {uploadingCover && <div className="text-xs text-primary flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" /> جارٍ الرفع...</div>}
+            </>
+          )}
+        </div>
+
+        {/* Article images (max 4) */}
+        <div className="space-y-1.5">
+          <Label className="text-xs text-muted-foreground flex items-center gap-1.5"><ImageIcon className="w-3.5 h-3.5 text-accent" /> صور المقال (حد أقصى {MAX_IMAGES})</Label>
+          {form.images.length > 0 && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {form.images.map((p, i) => (
+                <div key={i} className="relative rounded-lg overflow-hidden border border-border">
+                  <img src={p} alt={`صورة ${i+1}`} className="w-full h-24 object-cover" />
+                  <button type="button" onClick={() => set("images", form.images.filter((_: string, j: number) => j !== i))} className="absolute top-1 left-1 bg-background/80 hover:bg-destructive hover:text-destructive-foreground rounded p-1 transition-colors"><XCircle className="w-4 h-4" /></button>
+                </div>
+              ))}
+            </div>
+          )}
+          {form.images.length < MAX_IMAGES ? (
+            <>
+              <Input type="file" accept="image/jpeg,image/png,image/webp,image/jpg" onChange={(e) => { const f = e.target.files?.[0]; if (f) onImageUpload(f); e.target.value = ""; }} disabled={uploadingImage} />
+              {uploadingImage && <div className="text-xs text-primary flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" /> جارٍ الرفع...</div>}
+            </>
+          ) : (
+            <p className="text-xs text-muted-foreground">تم بلوغ الحد الأقصى للصور.</p>
+          )}
+          <div className="text-[11px] text-muted-foreground">{form.images.length} / {MAX_IMAGES} صور</div>
+        </div>
+
         <Button className="gap-1" onClick={() => m.mutate()} disabled={m.isPending || !form.title || !form.authorName || !form.email || !form.content || !meetsMinLength}>
           {m.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />} تقديم المقال
         </Button>
@@ -249,6 +327,8 @@ function ArticleReader({ articleId, go }: { articleId: string; go: any }) {
   );
 
   const a = data.article;
+  const coverImage: string | null = typeof a.coverImage === "string" && a.coverImage ? a.coverImage : null;
+  const articleImages: string[] = Array.isArray(a.images) ? a.images.map(String).filter(Boolean) : [];
   return (
     <div className="container mx-auto px-4 py-8 max-w-3xl">
       <Button variant="ghost" size="sm" onClick={() => go("articles")} className="gap-1.5 mb-4 text-muted-foreground hover:text-primary">
@@ -256,6 +336,12 @@ function ArticleReader({ articleId, go }: { articleId: string; go: any }) {
       </Button>
 
       <Card className="border-border overflow-hidden mb-6">
+        {/* Cover image banner */}
+        {coverImage && (
+          <div className="w-full h-56 sm:h-72 overflow-hidden border-b border-border">
+            <img src={coverImage} alt={a.title} className="w-full h-full object-cover" />
+          </div>
+        )}
         <CardContent className="p-5 sm:p-8">
           {/* Category + date + views */}
           <div className="flex items-center gap-2 mb-3 flex-wrap">
@@ -297,6 +383,20 @@ function ArticleReader({ articleId, go }: { articleId: string; go: any }) {
             [&_img]:rounded-lg [&_img]:max-w-full [&_img]:my-4" dir="rtl">
             <ReactMarkdown>{a.content || ""}</ReactMarkdown>
           </div>
+
+          {/* Article images gallery */}
+          {articleImages.length > 0 && (
+            <div className="mt-6 pt-4 border-t border-border">
+              <h3 className="text-sm font-bold text-primary mb-3 flex items-center gap-2"><ImageIcon className="w-4 h-4 text-accent" /> صور المقال</h3>
+              <div className="grid grid-cols-2 sm:grid-cols-2 gap-3">
+                {articleImages.map((img, i) => (
+                  <div key={i} className="rounded-lg overflow-hidden border border-border">
+                    <img src={img} alt={`صورة ${i+1}`} className="w-full h-48 object-cover" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Sources */}
           {a.sources && (

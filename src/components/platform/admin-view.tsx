@@ -805,8 +805,21 @@ function LessonEditor({ lessonId, courseId, onDone }: { lessonId: string; course
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["admin-lesson", lessonId], queryFn: () => api<{ lesson: any }>(`/api/admin/lessons/${lessonId}`) });
   const [form, setForm] = useState<any>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const save = useMutation({ mutationFn: () => api(`/api/admin/lessons/${lessonId}`, { method: "PATCH", body: JSON.stringify(form) }), onSuccess: () => { toast.success("حُفظ الدرس."); qc.invalidateQueries({ queryKey: ["admin-lesson", lessonId] }); }, onError: (e: Error) => toast.error(e.message) });
   const del = useMutation({ mutationFn: () => api(`/api/admin/lessons/${lessonId}`, { method: "DELETE" }), onSuccess: () => { toast.success("حُذف الدرس."); qc.invalidateQueries({ queryKey: ["admin-lessons", courseId] }); onDone(); }, onError: (e: Error) => toast.error(e.message) });
+  const onImageUpload = async (file: File) => {
+    setUploadingImage(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("dir", "lesson");
+      const res = await fetch("/api/admin/upload-image", { method: "POST", body: fd });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || "فشل الرفع.");
+      set("images", [...(form.images || []), d.path]);
+    } catch (e: any) { toast.error(e.message); } finally { setUploadingImage(false); }
+  };
   if (isLoading || !data) return <div className="py-2"><Loader2 className="w-4 h-4 animate-spin" /></div>;
   if (!form) {
     const l = data.lesson;
@@ -821,6 +834,7 @@ function LessonEditor({ lessonId, courseId, onDone }: { lessonId: string; course
       conclusion: l.conclusion || "",
       reference: l.reference || "",
       links: (() => { try { return JSON.parse(l.links || "[]"); } catch { return []; } })(),
+      images: (() => { try { const p = JSON.parse(l.images || "[]"); return Array.isArray(p) ? p.map(String) : []; } catch { return []; } })(),
     });
     return null;
   }
@@ -875,6 +889,24 @@ function LessonEditor({ lessonId, courseId, onDone }: { lessonId: string; course
           </div>
         ))}
         <Button size="sm" variant="outline" onClick={() => set("links", [...form.links, { title: "", url: "" }])}><Plus className="w-4 h-4" /> إضافة رابط</Button>
+      </div>
+
+      {/* Images section (unlimited) */}
+      <div className="space-y-1.5 pt-2 border-t border-border">
+        <Label className="text-xs text-muted-foreground">صور الدرس (عدد غير محدود)</Label>
+        <Input type="file" accept="image/jpeg,image/png,image/webp,image/jpg" onChange={(e) => { const f = e.target.files?.[0]; if (f) onImageUpload(f); e.target.value = ""; }} disabled={uploadingImage} />
+        {uploadingImage && <div className="text-xs text-primary flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" /> جارٍ الرفع...</div>}
+        {form.images && form.images.length > 0 && (
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-2">
+            {form.images.map((p: string, i: number) => (
+              <div key={i} className="relative group rounded-lg overflow-hidden border border-border">
+                <img src={p} alt={`صورة ${i+1}`} className="w-full h-24 object-cover" />
+                <button type="button" onClick={() => set("images", form.images.filter((_: any, j: number) => j !== i))} className="absolute top-1 left-1 bg-background/80 hover:bg-destructive hover:text-destructive-foreground rounded p-1 transition-colors"><XCircle className="w-4 h-4" /></button>
+              </div>
+            ))}
+          </div>
+        )}
+        <Button size="sm" variant="outline" onClick={() => { const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/jpeg,image/png,image/webp,image/jpg"; inp.onchange = () => { const f = inp.files?.[0]; if (f) onImageUpload(f); }; inp.click(); }} disabled={uploadingImage}><Plus className="w-4 h-4" /> إضافة صورة</Button>
       </div>
 
       <div className="flex gap-2 pt-2 border-t border-border sticky bottom-0 bg-background">

@@ -13,6 +13,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   }
   // Increment view count
   await db.article.update({ where: { id }, data: { views: { increment: 1 } } });
+  let images: string[] = [];
+  try { const p = JSON.parse(article.images || "[]"); if (Array.isArray(p)) images = p.map(String); } catch {}
   return NextResponse.json({
     article: {
       id: article.id,
@@ -24,6 +26,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       sources: article.sources,
       submittedAt: article.submittedAt,
       views: article.views + 1,
+      coverImage: article.coverImage,
+      images,
       category: article.category,
     },
   });

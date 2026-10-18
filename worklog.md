@@ -666,3 +666,40 @@ Stage Summary:
 - Existing الشرح الصغير course reassigned to new "الفقه المالكي" category (BEGINNER level) per spec.
 - Full platform test: ALL features PASS — homepage (categories + news carousel + features), about page, news list with event badges, news detail with event info box, articles page with accepted articles + category tabs, student registration + login, dashboard with category grid, category → courses view with level-locking (BEGINNER unlocked, INTERMEDIATE locked), course panel with disabled comprehensive exam button (prerequisites not met), lesson view with content + links section, and all 9 admin tabs (overview/courses/students/certs/settings/categories/articles/about/news).
 - No issues found. Platform is fully functional end-to-end with realistic sample data.
+
+---
+Task ID: IMAGES-LESSONS-ARTICLES
+Agent: image-ui-updater
+Task: Add image upload/display support for lessons (multiple, unlimited) and articles (1 cover + up to 4 gallery) across frontend views; extend upload-image route to accept "lesson" and "article" dirs.
+
+Work Log:
+- Read worklog.md for context. Inspected the four target files plus the backend routes (/api/lessons/[id], /api/admin/lessons/[id], /api/articles, /api/articles/[id]) and the Prisma schema — confirmed `Lesson.images` (JSON array, unlimited) and `Article.coverImage` (string?) + `Article.images` (JSON array, max 4 enforced on POST) exist in schema and routes.
+- src/app/api/admin/upload-image/route.ts: replaced `dir = (String(fd.get("dir") || "about") === "news" ? "news" : "about")` with whitelist form `["about", "news", "lesson", "article"].includes(...)` — uploads for lesson/article now land in /uploads/lesson/... and /uploads/article/... respectively. Auth (requireAdmin) left intact per spec.
+- src/components/platform/lesson-view.tsx: imported `Image as ImageIcon` from lucide-react; added `images: string[]` to the `LessonResp.lesson` type; inserted a new "صور الدرس" Card after the related-links section that renders `l.images` as a responsive 2-column grid of `object-cover` thumbnails (only when array is non-empty).
+- src/components/platform/admin-view.tsx (LessonEditor):
+  * Added `uploadingImage` state and `onImageUpload(file)` helper that POSTs to /api/admin/upload-image with `dir="lesson"` and appends the returned path to `form.images`.
+  * Form initialization now parses `l.images` (JSON) into an array (with try/catch fallback to []).
+  * Added a new "صور الدرس (عدد غير محدود)" section after the links section with a native file Input (jpg/png/webp), an uploading spinner, a thumbnail grid with hover ✕ delete buttons, and a secondary "إضافة صورة" button that programmatically opens the file picker. The existing PATCH mutation already sends `form` (including `images`) as JSON body and the API stores `JSON.stringify(images)`.
+- src/components/platform/articles-view.tsx (ArticleForm):
+  * Extended form state with `coverImage: string` and `images: string[]`. Added `MAX_IMAGES = 4`, an `uploadFile()` helper (POST /api/admin/upload-image with dir="article"), and `onCoverUpload` / `onImageUpload` handlers with separate uploading flags.
+  * Added two new sections in the form after the sources textarea: "صورة الغلاف (اختياري)" — single file input → set coverImage, with a preview thumbnail + ✕ delete that clears the field; "صور المقال (حد أقصى 4)" — file input (disabled at 4) → append to images, with a 4-column thumbnail grid + ✕ delete buttons and a live count "n / 4 صور". When 4 reached, the input is replaced with a "تم بلوغ الحد الأقصى" message. The existing POST /api/articles mutation already serializes the full form (coverImage + images) — server enforces slice(0, 4).
+  * Imported `Image as ImageIcon` and `XCircle` from lucide-react.
+- src/components/platform/articles-view.tsx (ArticlesView accepted list):
+  * Article cards now extract `coverImg` from `a.coverImage` and, if present, render a 20×20 / sm:24×24 rounded thumbnail to the right of the title/excerpt block (flex layout, thumbnail is shrink-0). Card switched to `overflow-hidden` to clip the thumbnail corners cleanly.
+- src/components/platform/articles-view.tsx (ArticleReader):
+  * Extracted `coverImage` and normalized `articleImages` from the article response.
+  * Added a 56/72-tall cover image banner at the top of the article Card (above the CardContent, separated by a border-b) when coverImage is present.
+  * Added an "صور المقال" gallery section after the article content (before sources) — 2-column responsive grid of 48-tall thumbnails, only when `articleImages.length > 0`.
+- Ran `bun run db:push` — schema was already in sync but regenerated Prisma Client to pick up `coverImage` (the running dev server had a stale client cached, causing "Unknown field coverImage" errors on /api/articles). Killed and restarted `bun run dev` (cleared .next cache) — both /api/articles and /api/lessons/[id] now return 200 with the new fields.
+- Ran `bun run lint` — EXIT 0 (clean, no warnings).
+
+Files Changed:
+- src/app/api/admin/upload-image/route.ts (1 line)
+- src/components/platform/lesson-view.tsx (import + type field + new images Card section)
+- src/components/platform/admin-view.tsx (LessonEditor: upload state + handler + form init + new images section UI)
+- src/components/platform/articles-view.tsx (imports + ArticleForm cover/images UI + accepted list card thumbnail + ArticleReader cover banner + gallery)
+
+Lint: `bun run lint` → clean (EXIT 0).
+Server: dev server restarted; /api/articles → 200, /api/lessons/[id] → 200, both returning the new image fields.
+
+Note: /api/admin/upload-image still requires admin auth (requireAdmin). ArticleForm uploads from a student session will return 401 with the current auth — this is per the task spec ("The backend APIs are ALREADY updated" + only-dir-list change requested). If students should be able to upload article images themselves, the upload-image route auth would need to be relaxed for the `article` dir (or a separate student-facing upload endpoint added) in a follow-up.

@@ -21,6 +21,7 @@ import {
   Link2,
   ExternalLink,
   CheckCircle2,
+  Image as ImageIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -37,6 +38,7 @@ type LessonResp = {
     sourceText: string;
     conclusion: string;
     links: { title: string; url: string }[];
+    images: string[];
     chapterTitle: string;
     courseId: string;
     order: number;
@@ -195,6 +197,22 @@ export function LessonView({ id, courseId }: { id: string; courseId?: string }) 
               })}
             </div>
             <p className="text-[11px] text-muted-foreground mt-3">اضغط على أي رابط لتسجيل فتح روابط الدرس. يجب فتح روابط جميع الدروس لفتح الاختبار الشامل.</p>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Lesson images */}
+      {l.images && l.images.length > 0 && (
+        <Card className="border-border mb-6">
+          <CardHeader className="pb-2"><CardTitle className="text-base text-primary flex items-center gap-2"><ImageIcon className="w-4 h-4 text-accent" /> صور الدرس</CardTitle></CardHeader>
+          <CardContent>
+            <div className="grid sm:grid-cols-2 gap-3">
+              {l.images.map((img, i) => (
+                <div key={i} className="rounded-lg overflow-hidden border border-border">
+                  <img src={img} alt={`صورة ${i+1}`} className="w-full h-48 object-cover" />
+                </div>
+              ))}
+            </div>
           </CardContent>
         </Card>
       )}
