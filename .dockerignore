@@ -6,7 +6,8 @@ server.log
 backup-*
 screenshots
 tool-results
-tool-results/
 *.db-journal
 uploads/tmp-pages
 certificates/preview-*.pdf
+db/custom.db
+!.z-ai-config
