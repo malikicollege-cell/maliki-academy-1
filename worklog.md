@@ -703,3 +703,50 @@ Lint: `bun run lint` → clean (EXIT 0).
 Server: dev server restarted; /api/articles → 200, /api/lessons/[id] → 200, both returning the new image fields.
 
 Note: /api/admin/upload-image still requires admin auth (requireAdmin). ArticleForm uploads from a student session will return 401 with the current auth — this is per the task spec ("The backend APIs are ALREADY updated" + only-dir-list change requested). If students should be able to upload article images themselves, the upload-image route auth would need to be relaxed for the `article` dir (or a separate student-facing upload endpoint added) in a follow-up.
+
+---
+Task ID: ARTICLE-DELETE-UI
+Agent: article-delete-ui
+Task: Add article delete / re-review UI to admin-view.tsx and student-facing request-delete/cancel-delete UI to articles-view.tsx.
+
+Work Log:
+- Read both target files + nav.ts (api helper) + existing ArticlesTab + ArticlesView "مقالاتي" tab.
+- Backend APIs already in place: DELETE /api/admin/articles?articleId=X, PATCH /api/admin/articles { articleId, status }, PATCH /api/articles { articleId, action: "request_delete"|"cancel_delete", reason? }, article status now includes "DELETE_REQUESTED" with deleteReason + deleteRequestedAt fields.
+
+FILE 1: src/components/platform/admin-view.tsx
+- Added `AlertTriangle` to lucide-react imports (Trash2 + RefreshCw were already imported).
+- Rewrote ArticlesTab:
+  - New state `view: "all" | "delete-requests"` controls the two sub-views.
+  - New mutations:
+    - `reReview`: PATCH { articleId, status: "PENDING" } → toast "تم إعادة المقال للمراجعة."
+    - `refuseDelete`: PATCH { articleId, status: "ACCEPTED" } (refuses a delete request, keeps article published).
+    - `del`: DELETE /api/admin/articles?articleId=X → toast "تم حذف المقال نهائيًا."
+  - Two filter pills at top: «المقالات (N)» and «طلبات الحذف (N)» (highlighted accent when N>0).
+  - "all" view (excludes DELETE_REQUESTED articles):
+    - Each card gets a per-article action cluster on the right:
+      • 🔄 "إعادة مراجعة" button (visible only for ACCEPTED or REJECTED articles).
+      • 🗑️ Trash2 ghost-destructive button (always visible) — confirm("تأكيد حذف هذا المقال نهائيًا؟") before del.mutate.
+    - Existing accept/reject/category flow unchanged.
+  - "delete-requests" view:
+    - Each DELETE_REQUESTED article rendered in an accent-tinted Card with «طلب حذف» badge.
+    - Shows deleteReason (in destructive-tinted box) + deleteRequestedAt date.
+    - Two buttons: «حذف نهائي» (destructive, DELETE) and «رفض الطلب» (outline, PATCH status ACCEPTED).
+  - Shared `anyPending` flag (OR of all mutation isPending) disables action buttons while any request is in-flight.
+
+FILE 2: src/components/platform/articles-view.tsx
+- Added `Trash2, RotateCcw, AlertTriangle` to lucide-react imports.
+- Added state `deleteRequestingId: string | null` + `deleteReason: string` and two mutations in ArticlesView:
+  - `requestDelete`: PATCH /api/articles { articleId, action: "request_delete", reason? } → toast "تم إرسال طلب الحذف." + invalidate ["articles"].
+  - `cancelDelete`: PATCH /api/articles { articleId, action: "cancel_delete" } → toast "تم إلغاء طلب الحذف." + invalidate ["articles"].
+- Updated "مقالاتي" tab card render:
+  - Status badge now branches for DELETE_REQUESTED → «بانتظار حذف» accent-colored badge with AlertTriangle icon.
+  - For ACCEPTED articles: «طلب حذف» outline button → expands an inline form (Textarea for optional reason + «تأكيد طلب الحذف» destructive button + «إلغاء» ghost button).
+  - For DELETE_REQUESTED articles: shows deleteReason (accent-tinted) + deleteRequestedAt + «إلغاء طلب الحذف» button (RotateCcw icon).
+  - REJECTED path unchanged.
+
+Lint: `bun run lint` → clean (EXIT 0, no warnings, no errors).
+
+Next actions:
+- Manual smoke test in browser: admin → Articles tab → switch to «طلبات الحذف» tab → verify a DELETE_REQUESTED article (have a student request delete first) → approve/refuse.
+- Verify re-review sends an ACCEPTED/REJECTED article back to PENDING (re-appears in pending review list).
+- Verify student «مقالاتي» request-delete flow → status flips to DELETE_REQUESTED with badge → admin sees request → student cancels → status returns to ACCEPTED.

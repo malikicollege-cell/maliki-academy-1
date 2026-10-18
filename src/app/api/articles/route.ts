@@ -31,3 +31,38 @@ export async function POST(req: NextRequest) {
   const article = await db.article.create({ data: { studentId: student.id, categoryId: categoryId || null, title, authorName, email, country: country || null, content, sources: sources || null, coverImage: coverImage || null, images: JSON.stringify(articleImages) } });
   return NextResponse.json({ ok: true, article });
 }
+
+// PATCH — student requests deletion of their accepted article, or cancels the request
+// Body: { articleId, action: "request_delete" | "cancel_delete", reason? }
+export async function PATCH(req: NextRequest) {
+  const student = await getCurrentStudent();
+  if (!student) return NextResponse.json({ error: "يجب تسجيل الدخول." }, { status: 401 });
+  const { articleId, action, reason } = await req.json().catch(() => ({}));
+  if (!articleId || !action) return NextResponse.json({ error: "articleId و action مطلوبان." }, { status: 400 });
+
+  const article = await db.article.findUnique({ where: { id: articleId } });
+  if (!article) return NextResponse.json({ error: "المقال غير موجود." }, { status: 404 });
+  if (article.studentId !== student.id) return NextResponse.json({ error: "لا تملك هذا المقال." }, { status: 403 });
+
+  if (action === "request_delete") {
+    // Only accepted articles can be requested for deletion
+    if (article.status !== "ACCEPTED") return NextResponse.json({ error: "يمكن طلب حذف المقالات المقبولة فقط." }, { status: 400 });
+    await db.article.update({
+      where: { id: articleId },
+      data: { status: "DELETE_REQUESTED", deleteRequestReason: reason ? String(reason).slice(0, 500) : null, deleteRequestedAt: new Date() },
+    });
+    return NextResponse.json({ ok: true, message: "تم إرسال طلب الحذف. سيتم مراجعته من الإدارة." });
+  }
+
+  if (action === "cancel_delete") {
+    // Cancel the delete request → back to ACCEPTED
+    if (article.status !== "DELETE_REQUESTED") return NextResponse.json({ error: "لا يوجد طلب حذف نشط." }, { status: 400 });
+    await db.article.update({
+      where: { id: articleId },
+      data: { status: "ACCEPTED", deleteRequestReason: null, deleteRequestedAt: null },
+    });
+    return NextResponse.json({ ok: true, message: "تم إلغاء طلب الحذف. المقال متاح للجمهور." });
+  }
+
+  return NextResponse.json({ error: "إجراء غير معروف." }, { status: 400 });
+}

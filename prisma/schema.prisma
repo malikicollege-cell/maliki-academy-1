@@ -296,9 +296,11 @@ model Article {
   sources     String?
   coverImage  String?  // optional cover image path
   images      String   @default("[]") // JSON: [path] — up to 4 article images
-  status      String   @default("PENDING")
+  status      String   @default("PENDING") // PENDING | ACCEPTED | REJECTED | DELETE_REQUESTED
   rejectReason String?
   views       Int      @default(0) // عدد مشاهدات المقال
+  deleteRequestReason String? // سبب طلب الحذف من الطالب
+  deleteRequestedAt DateTime? // تاريخ طلب الحذف
   submittedAt DateTime @default(now())
   reviewedAt  DateTime?
   createdAt DateTime @default(now())

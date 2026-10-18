@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { FileText, Loader2, Plus, CheckCircle2, ScrollText, AlertCircle, Eye, Image as ImageIcon, XCircle } from "lucide-react";
+import { FileText, Loader2, Plus, CheckCircle2, ScrollText, AlertCircle, Eye, Image as ImageIcon, XCircle, Trash2, RotateCcw, AlertTriangle } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 
 const MIN_ARTICLE_LENGTH = 2000;
@@ -28,6 +28,22 @@ export function ArticlesView({ articleId }: { articleId?: string }) {
   const [showForm, setShowForm] = useState(false);
   const [showGuidelines, setShowGuidelines] = useState(false);
   const [activeCat, setActiveCat] = useState<string>("all");
+  // Delete-request UI state (for ACCEPTED articles owned by the student)
+  const [deleteRequestingId, setDeleteRequestingId] = useState<string | null>(null);
+  const [deleteReason, setDeleteReason] = useState("");
+
+  // Request article deletion (status -> DELETE_REQUESTED)
+  const requestDelete = useMutation({
+    mutationFn: (v: { articleId: string; reason?: string }) => api("/api/articles", { method: "PATCH", body: JSON.stringify({ articleId: v.articleId, action: "request_delete", reason: v.reason }) }),
+    onSuccess: () => { toast.success("تم إرسال طلب الحذف."); qc.invalidateQueries({ queryKey: ["articles"] }); setDeleteRequestingId(null); setDeleteReason(""); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  // Cancel an in-flight delete request (status -> ACCEPTED again)
+  const cancelDelete = useMutation({
+    mutationFn: (articleId: string) => api("/api/articles", { method: "PATCH", body: JSON.stringify({ articleId, action: "cancel_delete" }) }),
+    onSuccess: () => { toast.success("تم إلغاء طلب الحذف."); qc.invalidateQueries({ queryKey: ["articles"] }); },
+    onError: (e: Error) => toast.error(e.message),
+  });
 
   // If articleId is provided, show the article reading view
   if (articleId) return <ArticleReader articleId={articleId} go={go} />;
@@ -162,13 +178,55 @@ export function ArticlesView({ articleId }: { articleId?: string }) {
                   <CardContent className="p-4">
                     <div className="flex items-center justify-between gap-2 flex-wrap mb-1">
                       <h4 className="font-bold text-primary">{a.title}</h4>
-                      <Badge variant={a.status === "ACCEPTED" ? "default" : a.status === "REJECTED" ? "destructive" : "outline"}>
-                        {a.status === "ACCEPTED" ? "مقبول" : a.status === "REJECTED" ? "مرفوض" : "قيد المراجعة"}
-                      </Badge>
+                      {a.status === "DELETE_REQUESTED" ? (
+                        <Badge variant="outline" className="border-accent text-accent bg-accent/10 flex items-center gap-1">
+                          <AlertTriangle className="w-3 h-3" /> بانتظار حذف
+                        </Badge>
+                      ) : (
+                        <Badge variant={a.status === "ACCEPTED" ? "default" : a.status === "REJECTED" ? "destructive" : "outline"}>
+                          {a.status === "ACCEPTED" ? "مقبول" : a.status === "REJECTED" ? "مرفوض" : "قيد المراجعة"}
+                        </Badge>
+                      )}
                     </div>
                     {a.category && <div className="text-xs text-muted-foreground">{a.category.name}</div>}
                     {a.status === "REJECTED" && a.rejectReason && (
                       <div className="text-xs text-destructive bg-destructive/10 p-2 rounded mt-2">سبب الرفض: {a.rejectReason}</div>
+                    )}
+                    {/* DELETE_REQUESTED — show reason + cancel button */}
+                    {a.status === "DELETE_REQUESTED" && (
+                      <div className="mt-2 space-y-2">
+                        {a.deleteReason && (
+                          <div className="text-xs text-accent bg-accent/10 border border-accent/30 p-2 rounded">
+                            <span className="font-semibold">سبب طلب الحذف: </span>{a.deleteReason}
+                          </div>
+                        )}
+                        {a.deleteRequestedAt && (
+                          <div className="text-xs text-muted-foreground">تاريخ الطلب: {new Date(a.deleteRequestedAt).toLocaleDateString("ar-EG")}</div>
+                        )}
+                        <Button size="sm" variant="outline" className="gap-1" onClick={() => cancelDelete.mutate(a.id)} disabled={cancelDelete.isPending}>
+                          {cancelDelete.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />} إلغاء طلب الحذف
+                        </Button>
+                      </div>
+                    )}
+                    {/* ACCEPTED — request delete form */}
+                    {a.status === "ACCEPTED" && (
+                      <div className="mt-2">
+                        {deleteRequestingId === a.id ? (
+                          <div className="space-y-2 border border-destructive/30 rounded p-2 bg-destructive/5">
+                            <Textarea rows={2} value={deleteReason} onChange={(e) => setDeleteReason(e.target.value)} placeholder="سبب طلب الحذف (اختياري)" className="text-xs" />
+                            <div className="flex gap-2">
+                              <Button size="sm" variant="destructive" className="gap-1" onClick={() => requestDelete.mutate({ articleId: a.id, reason: deleteReason || undefined })} disabled={requestDelete.isPending}>
+                                {requestDelete.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />} تأكيد طلب الحذف
+                              </Button>
+                              <Button size="sm" variant="ghost" onClick={() => { setDeleteRequestingId(null); setDeleteReason(""); }}>إلغاء</Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <Button size="sm" variant="outline" className="gap-1 text-destructive border-destructive/40 hover:bg-destructive/10" onClick={() => { setDeleteRequestingId(a.id); setDeleteReason(""); }}>
+                            <Trash2 className="w-3.5 h-3.5" /> طلب حذف
+                          </Button>
+                        )}
+                      </div>
                     )}
                   </CardContent>
                 </Card>

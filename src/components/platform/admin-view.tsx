@@ -13,7 +13,7 @@ import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { ShieldCheck, Users, Award, Settings as SettingsIcon, Loader2, Download, RefreshCw, Send, CheckCircle2, BookOpen, Sparkles, Mail, XCircle, ListChecks, Wand2, Plus, Pencil, Trash2, Info, Newspaper, Upload, Pin, Calendar, ScrollText } from "lucide-react";
+import { ShieldCheck, Users, Award, Settings as SettingsIcon, Loader2, Download, RefreshCw, Send, CheckCircle2, BookOpen, Sparkles, Mail, XCircle, ListChecks, Wand2, Plus, Pencil, Trash2, Info, Newspaper, Upload, Pin, Calendar, ScrollText, AlertTriangle } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 
 export function AdminView() {
@@ -1095,7 +1095,8 @@ function CategoriesTab() {
 }
 
 // ============================================================================
-// ArticlesTab — list with accept/reject + reject reason + add category
+// ArticlesTab — list with accept/reject + reject reason + delete + re-review
+// + dedicated view for reviewing delete requests
 // ============================================================================
 function ArticlesTab() {
   const qc = useQueryClient();
@@ -1104,11 +1105,30 @@ function ArticlesTab() {
   const { data: settingsData } = useQuery({ queryKey: ["admin-settings"], queryFn: () => api<{ settings: any }>("/api/admin/settings") });
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [reason, setReason] = useState("");
+  const [view, setView] = useState<"all" | "delete-requests">("all");
   const [showGuidelinesEditor, setShowGuidelinesEditor] = useState(false);
   const [guidelinesText, setGuidelinesText] = useState("");
   const review = useMutation({
     mutationFn: (v: { articleId: string; status: string; rejectReason?: string }) => api("/api/admin/articles", { method: "PATCH", body: JSON.stringify(v) }),
     onSuccess: () => { toast.success("تم تحديث حالة المقال."); qc.invalidateQueries({ queryKey: ["admin-articles"] }); setRejecting(null); setReason(""); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  // Re-review: set article back to PENDING for review again
+  const reReview = useMutation({
+    mutationFn: (articleId: string) => api("/api/admin/articles", { method: "PATCH", body: JSON.stringify({ articleId, status: "PENDING" }) }),
+    onSuccess: () => { toast.success("تم إعادة المقال للمراجعة."); qc.invalidateQueries({ queryKey: ["admin-articles"] }); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  // Refuse a delete request: keep the article published (status -> ACCEPTED)
+  const refuseDelete = useMutation({
+    mutationFn: (articleId: string) => api("/api/admin/articles", { method: "PATCH", body: JSON.stringify({ articleId, status: "ACCEPTED" }) }),
+    onSuccess: () => { toast.success("تم رفض طلب الحذف وإبقاء المقال منشورًا."); qc.invalidateQueries({ queryKey: ["admin-articles"] }); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  // Permanent delete
+  const del = useMutation({
+    mutationFn: (articleId: string) => api(`/api/admin/articles?articleId=${encodeURIComponent(articleId)}`, { method: "DELETE" }),
+    onSuccess: () => { toast.success("تم حذف المقال نهائيًا."); qc.invalidateQueries({ queryKey: ["admin-articles"] }); },
     onError: (e: Error) => toast.error(e.message),
   });
   const setCat = useMutation({
@@ -1125,9 +1145,13 @@ function ArticlesTab() {
     onError: (e: Error) => toast.error(e.message),
   });
   if (isLoading) return <Loader2 className="w-6 h-6 animate-spin mx-auto" />;
-  const list = data?.articles || [];
+  const allArticles = data?.articles || [];
+  const deleteRequested = allArticles.filter((a) => a.status === "DELETE_REQUESTED");
+  const normalList = allArticles.filter((a) => a.status !== "DELETE_REQUESTED");
+  const list = view === "delete-requests" ? deleteRequested : normalList;
   const categories = (catsData?.categories || []).filter((c) => c.kind === "ARTICLES");
   const currentGuidelines = settingsData?.settings?.articleGuidelines || "";
+  const anyPending = reReview.isPending || refuseDelete.isPending || del.isPending || review.isPending;
 
   const openGuidelinesEditor = () => {
     setGuidelinesText(currentGuidelines);
@@ -1136,12 +1160,29 @@ function ArticlesTab() {
 
   return (
     <div className="space-y-3">
-      {/* Guidelines editor button */}
+      {/* Header + guidelines editor button */}
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <h3 className="font-bold text-primary flex items-center gap-2"><BookOpen className="w-5 h-5 text-accent" /> المقالات</h3>
         <Button size="sm" variant="outline" className="gap-1.5" onClick={() => showGuidelinesEditor ? setShowGuidelinesEditor(false) : openGuidelinesEditor()}>
           <ScrollText className="w-4 h-4" /> {showGuidelinesEditor ? "إخفاء المحرر" : "ضوابط ومعايير النشر"}
         </Button>
+      </div>
+
+      {/* View filter — switch between regular articles and delete requests */}
+      <div className="flex items-center gap-2 flex-wrap">
+        <button
+          onClick={() => setView("all")}
+          className={`text-xs px-3 py-1.5 rounded-full border transition-colors ${view === "all" ? "bg-primary text-primary-foreground border-primary" : "border-border hover:bg-muted/50"}`}
+        >
+          المقالات ({normalList.length})
+        </button>
+        <button
+          onClick={() => setView("delete-requests")}
+          className={`text-xs px-3 py-1.5 rounded-full border transition-colors flex items-center gap-1.5 ${view === "delete-requests" ? "bg-accent text-accent-foreground border-accent" : deleteRequested.length > 0 ? "border-accent/60 text-accent hover:bg-accent/10" : "border-border hover:bg-muted/50"}`}
+        >
+          <AlertTriangle className="w-3.5 h-3.5" />
+          طلبات الحذف ({deleteRequested.length})
+        </button>
       </div>
 
       {/* Guidelines editor */}
@@ -1161,47 +1202,97 @@ function ArticlesTab() {
         </Card>
       )}
 
-      {list.length === 0 ? (
-        <Card className="border-border"><CardContent className="p-6 text-center text-muted-foreground">لا توجد مقالات مُقدَّمة.</CardContent></Card>
-      ) : list.map((a) => (
-        <Card key={a.id} className="border-border"><CardContent className="p-4 space-y-2">
-          <div className="flex items-start justify-between gap-2 flex-wrap">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 flex-wrap">
-                <div className="font-bold text-primary">{a.title}</div>
-                <Badge variant={a.status === "ACCEPTED" ? "default" : a.status === "REJECTED" ? "destructive" : "outline"} className="text-[10px]">{a.status === "ACCEPTED" ? "مقبول" : a.status === "REJECTED" ? "مرفوض" : "بانتظار"}</Badge>
-                {a.category && <Badge variant="secondary" className="text-[10px]">{a.category.name}</Badge>}
+      {view === "delete-requests" ? (
+        // Delete requests review view
+        deleteRequested.length === 0 ? (
+          <Card className="border-border"><CardContent className="p-6 text-center text-muted-foreground">لا توجد طلبات حذف مُعلَّقة.</CardContent></Card>
+        ) : deleteRequested.map((a) => (
+          <Card key={a.id} className="border-accent/50 bg-accent/5"><CardContent className="p-4 space-y-2">
+            <div className="flex items-start justify-between gap-2 flex-wrap">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <div className="font-bold text-primary">{a.title}</div>
+                  <Badge variant="outline" className="text-[10px] border-accent text-accent bg-accent/10 flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> طلب حذف</Badge>
+                  {a.category && <Badge variant="secondary" className="text-[10px]">{a.category.name}</Badge>}
+                </div>
+                <div className="text-xs text-muted-foreground mt-1">{a.authorName} • <span dir="ltr">{a.email}</span>{a.country ? ` • ${a.country}` : ""}</div>
+                <div className="text-xs text-muted-foreground">تاريخ التقديم: {new Date(a.submittedAt).toLocaleDateString("ar-EG")}</div>
+                {a.deleteRequestedAt && <div className="text-xs text-accent">تاريخ طلب الحذف: {new Date(a.deleteRequestedAt).toLocaleDateString("ar-EG")}</div>}
               </div>
-              <div className="text-xs text-muted-foreground mt-1">{a.authorName} • <span dir="ltr">{a.email}</span>{a.country ? ` • ${a.country}` : ""}</div>
-              <div className="text-xs text-muted-foreground">تاريخ التقديم: {new Date(a.submittedAt).toLocaleDateString("ar-EG")}</div>
             </div>
-          </div>
-          <div className="text-sm text-foreground line-clamp-3 whitespace-pre-wrap">{a.content}</div>
-          {a.sources && <div className="text-xs text-muted-foreground">المصادر: {a.sources}</div>}
-          {a.status === "REJECTED" && a.rejectReason && <div className="text-xs text-destructive">سبب الرفض: {a.rejectReason}</div>}
-          {a.status !== "ACCEPTED" && a.status !== "REJECTED" && (
+            {a.deleteReason && (
+              <div className="text-xs bg-destructive/10 border border-destructive/30 rounded p-2">
+                <span className="font-semibold text-destructive">سبب طلب الحذف: </span>
+                <span className="text-foreground">{a.deleteReason}</span>
+              </div>
+            )}
+            <div className="text-sm text-foreground/70 line-clamp-2 whitespace-pre-wrap">{a.content}</div>
             <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border">
-              <Field label="الفئة">
-                <Select value={a.categoryId || "_none"} onValueChange={(v) => setCat.mutate({ articleId: a.id, categoryId: v === "_none" ? null : v })}>
-                  <SelectTrigger className="w-[180px]"><SelectValue placeholder="أضف فئة" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="_none">— بدون فئة —</SelectItem>
-                    {categories.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </Field>
-              <Button size="sm" variant="outline" className="gap-1" onClick={() => review.mutate({ articleId: a.id, status: "ACCEPTED" })} disabled={review.isPending}><CheckCircle2 className="w-4 h-4" /> قبول</Button>
-              <Button size="sm" variant="outline" className="gap-1 text-destructive" onClick={() => setRejecting(rejecting === a.id ? null : a.id)}><XCircle className="w-4 h-4" /> رفض</Button>
+              <Button size="sm" variant="destructive" className="gap-1" onClick={() => { if (confirm("تأكيد الحذف النهائي لهذا المقال؟ لا يمكن التراجع.")) del.mutate(a.id); }} disabled={anyPending}>
+                {del.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />} حذف نهائي
+              </Button>
+              <Button size="sm" variant="outline" className="gap-1" onClick={() => refuseDelete.mutate(a.id)} disabled={anyPending}>
+                {refuseDelete.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <XCircle className="w-4 h-4" />} رفض الطلب
+              </Button>
             </div>
-          )}
-          {rejecting === a.id && (
-            <div className="pt-2 border-t border-border space-y-2">
-              <Field label="سبب الرفض"><Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="سيُعرض للطالب" /></Field>
-              <Button size="sm" variant="destructive" onClick={() => review.mutate({ articleId: a.id, status: "REJECTED", rejectReason: reason || "لا يوجد" })} disabled={review.isPending}>تأكيد الرفض</Button>
+          </CardContent></Card>
+        ))
+      ) : (
+        // Regular articles list
+        list.length === 0 ? (
+          <Card className="border-border"><CardContent className="p-6 text-center text-muted-foreground">لا توجد مقالات مُقدَّمة.</CardContent></Card>
+        ) : list.map((a) => (
+          <Card key={a.id} className="border-border"><CardContent className="p-4 space-y-2">
+            <div className="flex items-start justify-between gap-2 flex-wrap">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <div className="font-bold text-primary">{a.title}</div>
+                  <Badge variant={a.status === "ACCEPTED" ? "default" : a.status === "REJECTED" ? "destructive" : "outline"} className="text-[10px]">{a.status === "ACCEPTED" ? "مقبول" : a.status === "REJECTED" ? "مرفوض" : "بانتظار"}</Badge>
+                  {a.category && <Badge variant="secondary" className="text-[10px]">{a.category.name}</Badge>}
+                </div>
+                <div className="text-xs text-muted-foreground mt-1">{a.authorName} • <span dir="ltr">{a.email}</span>{a.country ? ` • ${a.country}` : ""}</div>
+                <div className="text-xs text-muted-foreground">تاريخ التقديم: {new Date(a.submittedAt).toLocaleDateString("ar-EG")}</div>
+              </div>
+              {/* Per-article actions: re-review (ACCEPTED/REJECTED) + permanent delete */}
+              <div className="flex items-center gap-1 shrink-0">
+                {(a.status === "ACCEPTED" || a.status === "REJECTED") && (
+                  <Button size="sm" variant="ghost" className="gap-1 text-primary hover:bg-primary/10" onClick={() => reReview.mutate(a.id)} disabled={anyPending} title="إعادة المقال للمراجعة">
+                    {reReview.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+                    <span className="hidden sm:inline">إعادة مراجعة</span>
+                  </Button>
+                )}
+                <Button size="sm" variant="ghost" className="text-destructive hover:bg-destructive/10" onClick={() => { if (confirm("تأكيد حذف هذا المقال نهائيًا؟")) del.mutate(a.id); }} disabled={anyPending} title="حذف نهائي">
+                  {del.isPending && del.variables === a.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                </Button>
+              </div>
             </div>
-          )}
-        </CardContent></Card>
-      ))}
+            <div className="text-sm text-foreground line-clamp-3 whitespace-pre-wrap">{a.content}</div>
+            {a.sources && <div className="text-xs text-muted-foreground">المصادر: {a.sources}</div>}
+            {a.status === "REJECTED" && a.rejectReason && <div className="text-xs text-destructive">سبب الرفض: {a.rejectReason}</div>}
+            {a.status !== "ACCEPTED" && a.status !== "REJECTED" && (
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border">
+                <Field label="الفئة">
+                  <Select value={a.categoryId || "_none"} onValueChange={(v) => setCat.mutate({ articleId: a.id, categoryId: v === "_none" ? null : v })}>
+                    <SelectTrigger className="w-[180px]"><SelectValue placeholder="أضف فئة" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="_none">— بدون فئة —</SelectItem>
+                      {categories.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <Button size="sm" variant="outline" className="gap-1" onClick={() => review.mutate({ articleId: a.id, status: "ACCEPTED" })} disabled={anyPending}><CheckCircle2 className="w-4 h-4" /> قبول</Button>
+                <Button size="sm" variant="outline" className="gap-1 text-destructive" onClick={() => setRejecting(rejecting === a.id ? null : a.id)}><XCircle className="w-4 h-4" /> رفض</Button>
+              </div>
+            )}
+            {rejecting === a.id && (
+              <div className="pt-2 border-t border-border space-y-2">
+                <Field label="سبب الرفض"><Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="سيُعرض للطالب" /></Field>
+                <Button size="sm" variant="destructive" onClick={() => review.mutate({ articleId: a.id, status: "REJECTED", rejectReason: reason || "لا يوجد" })} disabled={anyPending}>تأكيد الرفض</Button>
+              </div>
+            )}
+          </CardContent></Card>
+        ))
+      )}
     </div>
   );
 }
