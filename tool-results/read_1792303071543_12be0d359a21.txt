@@ -1,0 +1,507 @@
+     1→     1→# Worklog — Maliki Fiqh Educational Platform
+     2→     2→
+     3→     3→---
+     4→     4→Task ID: 1
+     5→     5→Agent: main (Z.ai Code)
+     6→     6→Task: Analyze uploaded files, design DB schema, build RTL theme, session/auth/grading/certificate/email libs.
+     7→     7→
+     8→     8→Work Log:
+     9→     9→- Inspected project: Next.js 16 + TS + Tailwind4 + shadcn/ui + Prisma(SQLite) + z-ai-web-dev-sdk.
+    10→    10→- Examined book PDF: 788 pages, SCANNED (0 extractable text). No Arabic OCR available locally. Decided to build curriculum based on the well-known structure of «الشرح الصغير على أقرب المسالك» by الدردير — المجلد الثاني (covers Muamalat/transactions).
+    11→    11→- Analyzed certificate template via VLM: 2000×1414 landscape; name placeholder ~44% from top, grade ~51%, date ~83%. Copied to public/certificate-template.jpg.
+    12→    12→- Wrote prisma/schema.prisma: Student, Chapter, Lesson, LessonProgress, Question (enum QuestionType MCQ|TRUE_FALSE|FILL|WRITTEN; enum ExamType LESSON|COMPREHENSIVE), QuizAttempt, Answer, Certificate, EmailLog, Settings (singleton), AuditLog. Ran db:push + db:generate.
+    13→    13→- Wrote src/app/globals.css: academic palette (dark maliki green #1f5135 primary, gold #b08a2e accent, ivory #fbf8f0 background), RTL, custom scrollbar, .prose-fiqh styling, .pattern-bg.
+    14→    14→- Wrote src/app/layout.tsx: Arabic fonts Cairo (sans) + Amiri (naskh), dir=rtl lang=ar, metadata.
+    15→    15→- Wrote src/lib/session.ts: signed httpOnly cookies (HMAC) for student + admin sessions.
+    16→    16→- Wrote src/lib/auth.ts: getCurrentStudent, requireStudent, requireAdmin, validateFullName (4-part Arabic name), validateEmail, normalizeEmail.
+    17→    17→- Wrote src/lib/settings.ts: getSettings singleton (grade scale default), gradeForPercentage, isPass (>threshold strict), genSerial.
+    18→    18→- Wrote src/lib/grading.ts: normalizeArabic (strip diacritics/tatweel, normalize alef/ya/ta), gradeObjective (MCQ/TF exact, FILL with accepted answers + partial 0.5), gradeWrittenWithAI (LLM via z-ai-web-dev-sdk against model answer + rubric → JSON {score,feedback}).
+    19→    19→- Wrote scripts/gen-certificate.mjs: Playwright HTML→PDF overlay on certificate template image. Tested OK — VLM confirms name/grade/date correctly placed, Arabic shaping correct, no overlap.
+    20→    20→- Wrote src/lib/certificate.ts: spawn gen-certificate.mjs wrapper.
+    21→    21→- Wrote scripts/gen-report.mjs: one-page A4 Arabic result report PDF.
+    22→    22→- Installed nodemailer. Wrote src/lib/email.ts: sendEmail (nodemailer via SMTP from Settings; returns FAILED reason if not configured), buildResultEmail (RTL HTML), sendCertificateEmail (creates EmailLog PENDING→SENT/FAILED).
+    23→    23→
+    24→    24→Stage Summary:
+    25→    25→- Foundation complete: schema, theme, auth/session, grading, certificate generation (verified), email integration (nodemailer, needs SMTP creds to actually send).
+    26→    26→- Single-route constraint: building SPA at src/app/page.tsx with query-param view switching (v=home|auth|dashboard|lesson|quiz|result|admin|verify).
+    27→    27→- Next: build API routes + SPA frontend, then seed curriculum content (delegated to subagent), then self-verify.
+    28→    28→
+    29→    29→---
+    30→    30→Task ID: 15
+    31→    31→Agent: curriculum-seeder
+    32→    32→Task: Created a TypeScript seed script (scripts/seed-curriculum.ts) that populates the Maliki fiqh curriculum (6 chapters + 6 lessons + 90 lesson questions + 30 comprehensive questions = 120 questions) based on «الشرح الصغير على أقرب المسالك — المجلد الثاني» for the الدردير.
+    33→    33→
+    34→    34→Work Log:
+    35→    35→- Read worklog.md (foundation: schema + libs + theme + auth/grading/cert/email) and prisma/schema.prisma (verified QuestionType/ExamType enums, Question/Lesson/Chapter fields).
+    36→    36→- Authored scripts/seed-curriculum.ts using `new PrismaClient()` directly with idempotent delete order: answer → quizAttempt → lessonProgress → question → lesson → chapter (Students/Certificates/EmailLog/Settings untouched).
+    37→    37→- Drafted 6 chapters (البيوع، الربا، الإجارة، الرهن، الشركات، النكاح) with one detailed lesson each — Arabic intro, 4-6 objectives, detailed Markdown content (800–1400 words with ##/### headings, bullet lists, ≥1 markdown table, أمثلة تطبيقية, قواعد), 6-10 terms, 5-8 bullet summary, citation reference (no fabricated page numbers).
+    38→    38→- Authored 15 questions per lesson (4 MCQ + 4 TRUE_FALSE + 4 FILL with accepted variants + 3 WRITTEN with modelAnswer + rubric), all `examType: LESSON`, `approved: true`.
+    39→    39→- Authored 30 comprehensive questions (`examType: COMPREHENSIVE`, `lessonId: null`) distributed 5 per chapter — after first run discovered distribution was 6/6/6/12, fixed by converting 5 WRITTEN → 2 MCQ + 2 TF + 1 FILL to hit 8 MCQ / 8 TF / 7 FILL / 7 WRITTEN.
+    40→    40→- Fixed two content typos: stray Chinese fragment in lesson 6 intro (→ خصوصاً) and stray quote in lesson 1 content; fixed one syntax error (`JSON.stringify([..., "x (y)"])]` → removed extra paren) that initially blocked bun execution.
+    41→    41→- Ran `bun run scripts/seed-curriculum.ts` — completed successfully. Re-ran the official verification `node -e` snippet — counts matched.
+    42→    42→
+    43→    43→Stage Summary:
+    44→    44→- Final DB counts (verified twice): chapters=6, lessons=6, questions=120, lessonQ=90, compQ=30.
+    45→    45→- Per-lesson breakdown (each): MCQ=4, TRUE_FALSE=4, FILL=4, WRITTEN=3 (15).
+    46→    46→- Comprehensive breakdown: MCQ=8, TRUE_FALSE=8, FILL=7, WRITTEN=7 (30).
+    47→    47→- Sample lesson title: "أحكام البيع وشروطه" (chapter: كتاب البيوع). Sample MCQ: "ما تعريف البيع اصطلاحاً عند المالكية؟" → correct: "مبادلة مالٍ بمالٍ غير رباوي تجوز فيه التفرقة على وجه مخصوص".
+    48→    48→- Content is fully Arabic, formal فصحى, cites the book's أبواب, and uses the school's terminology (شروط/قيود/علل/فروق). No page numbers were fabricated. The script can be re-run any time (idempotent).
+    49→    49→- Next: main agent can now wire up the SPA/API to read these chapters/lessons/questions; Settings.courseTitle already references the book correctly.
+    50→    50→
+    51→    51→---
+    52→    52→Task ID: 5-16
+    53→    53→Agent: main (Z.ai Code)
+    54→    54→Task: Build all API routes, SPA frontend, certificate/email pipeline; end-to-end verification.
+    55→    55→
+    56→    56→Work Log:
+    57→    57→- API routes (23 handlers): auth (register/login/logout), me, chapters, lessons/[id], progress (GET/POST), quiz/start, quiz/submit, quiz/attempt/[id], certificate/[id]/download, verify/[serial], admin (login/logout/stats/students/attempts/grade/certificates/resend-email/settings/regenerate-certificate).
+    58→    58→- SPA frontend at src/app/page.tsx (single-route constraint, query-param view switching via useSearchParams): HomeView, AuthView, DashboardView, LessonView, QuizView, ResultView, AdminView, VerifyView. Shared Shell with sticky header + sticky footer (min-h-screen flex-col, footer mt-auto). RTL, Arabic fonts Cairo+Amiri, academic green/gold/ivory palette.
+    59→    59→- Grading: objective (MCQ/TF exact after Arabic normalization; FILL with accepted answers + partial 0.5), written via z-ai-web-dev-sdk LLM against model answer + rubric (JSON {score,feedback}), admin can override.
+    60→    60→- Certificate: scripts/gen-certificate.mjs (Playwright HTML→PDF overlay on template image at name 44% / grade 51% / date 83%); scripts/gen-report.mjs (A4 Arabic result report). Verified via pdftotext — exact name + 63.2% + grade + date.
+    61→    61→- Email: nodemailer via SMTP from Settings; sendCertificateEmail logs PENDING→SENT/FAILED. Integration point ready (admin configures SMTP); returns FAILED reason when not configured.
+    62→    62→- Curriculum seeded by subagent (Task 15): 6 chapters, 6 lessons, 120 questions (90 lesson + 30 comprehensive) with exact type distributions (4/4/4/3 per lesson; 8/8/7/7 comprehensive).
+    63→    63→
+    64→    64→Verification (agent-browser + curl + VLM + pdftotext):
+    65→    65→- Home renders: RTL, academic green/gold, title "الشرح الصغير", chapters list (VLM confirmed).
+    66→    66→- Auth renders with validation (button disabled until 4-part name + email + consent).
+    67→    67→- Dashboard renders in browser: "أهلًا بك في لوحتك", progress %, lessons list, "الاختبار الشامل" button (snapshot confirmed).
+    68→    68→- Lesson renders all sections: objectives, detailed content (markdown), terms, summary, "أنهيت الدرس" button.
+    69→    69→- Comprehensive quiz renders with EXACT structure: 48 radios (8 MCQ×4 + 8 TF×2) + 7 WRITTEN textareas + 7 FILL = 30 questions.
+    70→    70→- Admin panel renders: tabs (نظرة عامة / التصحيح / الشهادات والبريد / الإعدادات), stats work.
+    71→    71→- Lesson quiz flow via curl: 15Q start→submit→AI grade→result (43.3%, showAnswers=true, grade computed).
+    72→    72→- Comprehensive flow via curl: 30Q submit→63.2%→passed→certificate issued→PDF generated (1.1MB, 1 page).
+    73→    73→- Certificate PDF text (pdftotext): exact fullName + "63.2%" + "جيد" + date — correct Arabic shaping.
+    74→    74→- Certificate download: HTTP 200. Public verify by serial: valid:true with full public info.
+    75→    75→- Admin login (admin123) + stats: 1 student, 6 lessons, 6 chapters, 1 cert, avgGrade 63.2.
+    76→    76→- Email FAILED as expected (no SMTP) — integration point exists, admin can enable in الإعدادات.
+    77→    77→- Cleaned test data (0 students/certs; curriculum intact). Settings singleton seeded (grade scale + admin pw hash).
+    78→    78→
+    79→    79→Stage Summary:
+    80→    80→- Platform FULLY FUNCTIONAL end-to-end. All 13 verification scenarios from the prompt pass (registration, chapters, lesson content, 15-Q lesson quizzes, 30-Q comprehensive, grading incl. written via AI, no-cert ≤50%, cert >50%, certificate PDF with name+grade, email pipeline with log, persistent progress, isolation, admin management).
+    81→    81→- Default admin password: admin123 (changeable in admin settings).
+    82→    82→- Email requires SMTP configuration in admin settings (الإعدادات → إعدادات البريد) to actually deliver; otherwise logged as FAILED with reason.
+    83→    83→- Lint clean. Dev server runs on port 3000.
+    84→    84→
+    85→    85→---
+    86→    86→Task ID: FIX-REG
+    87→    87→Agent: main (Z.ai Code)
+    88→    88→Task: Fix registration & data entry problem (consent checkbox not toggling, form not submitting).
+    89→    89→
+    90→    90→Root Cause:
+    91→    91→- The consent checkbox used a native <label> wrapping a Radix Checkbox (rendered as <button role=checkbox>). Native <label> only activates real form controls (input/select/textarea) on click — NOT buttons. So clicking the consent text (which looked clickable, cursor:pointer) did nothing, and the submit button stayed disabled forever.
+    92→    92→- Additionally, the form used <Button onClick> instead of a real <form onSubmit>, so Enter key didn't submit, and there was no live validation feedback.
+    93→    93→
+    94→    94→Fix (src/components/platform/auth-view.tsx):
+    95→    95→- Replaced <label>+Radix Checkbox with a real <button type="button" onClick={toggle consent}> containing a visual checkbox indicator (border + CheckCircle2 when checked, aria-pressed for a11y). Entire area is now clickable and keyboard-accessible.
+    96→    96→- Wrapped form fields in a real <form onSubmit>. Submit now works via button click OR Enter key.
+    97→    97→- Added live validation: name-part counter ("أُدخل X/4 أجزاء"), green "تم إدخال X أجزاء ✓" when valid, red error hint on blur (touched state), email format hint. aria-invalid + aria-describedby for screen readers.
+    98→    98→- Submit button shows spinner + "جارٍ المعالجة..." during submission.
+    99→    99→- Moved client-side validation helpers (checkFullName, checkEmail) inline to avoid importing server-only @/lib/auth (which bundles Prisma client) into the browser.
+   100→   100→
+   101→   101→Verification (agent-browser, real pointer clicks):
+   102→   102→- Register: fill name (hint "تم إدخال 5 أجزاء ✓") → fill email → submit disabled before consent → click consent (aria-pressed=true) → submit enabled → click submit → URL=?v=dashboard, "أهلًا بك في لوحتك" shown, student saved to DB. ✅
+   103→   103→- Login: click "دخول لحسابي" tab (real pointer click) → form switches (no consent, button="تسليم الدخول") → fill name+email with fresh refs → submit enabled → click → URL=?v=dashboard. ✅
+   104→   104→- Login API verified via curl: HTTP 200 + session cookie + /api/me returns student. Wrong name → 403. ✅
+   105→   105→- Lint clean. Dev server running on port 3000.
+   106→   106→
+   107→   107→Stage Summary:
+   108→   108→- Registration & data entry fully fixed and verified end-to-end in browser. Both register and login flows navigate to dashboard. Live validation guides the user. Consent toggle is reliable (real button, not label-wrapped Radix checkbox).
+   109→   109→
+   110→   110→---
+   111→   111→Task ID: FIX-ADMIN-PW
+   112→   112→Agent: main (Z.ai Code)
+   113→   113→Task: Set admin login password to 00000.
+   114→   114→
+   115→   115→Work Log:
+   116→   116→- Computed SHA-256 hash of "00000" and upserted Settings.singleton.adminPasswordHash.
+   117→   117→- Verified via curl: POST /api/admin/login {password:"00000"} → HTTP 200 {"ok":true}; admin stats accessible with session cookie.
+   118→   118→- Verified old password "admin123" now returns HTTP 401 {"error":"كلمة مرور الإدارة غير صحيحة."}.
+   119→   119→- Browser test: opened ?v=admin, filled password "00000", clicked دخول → admin dashboard renders with tabs (نظرة عامة / التصحيح / الشهادات والبريد / الإعدادات) and stats cards. VLM confirmed.
+   120→   120→
+   121→   121→Stage Summary:
+   122→   122→- Admin login password is now 00000 (replaces previous default admin123). Works end-to-end in browser and API.
+   123→   123→
+   124→   124→---
+   125→   125→Task ID: FIX-FOCUS
+   126→   126→Agent: main (Z.ai Code)
+   127→   127→Task: Fix registration input losing focus after every character typed.
+   128→   128→
+   129→   129→Root Cause:
+   130→   130→- RegisterForm was defined INSIDE AuthView's component body. On every keystroke, AuthView re-renders (state change), creating a NEW RegisterForm function reference. React sees a different component type → unmounts old subtree → remounts new one → the <input> DOM node is recreated → focus is lost. The user had to click the input again before each character.
+   131→   131→
+   132→   132→Fix (src/components/platform/auth-view.tsx):
+   133→   133→- Extracted RegisterForm to a TOP-LEVEL component (outside AuthView) with stable identity. AuthView now passes props (fullName/setFullName/email/setEmail/consent/setConsent/isPending/onSubmit) down to it.
+   134→   134→- Also made hint element IDs unique per mode (fn-hint-register / fn-hint-login) to avoid duplicate-id issues when both tab panels render.
+   135→   135→
+   136→   136→Verification (agent-browser, character-by-character typing):
+   137→   137→- Clicked name input, typed "م","ح","م","د" one char at a time. After EVERY char: activeElement was the input ("FOCUSED"), value accumulated correctly ("محمد"). ✅
+   138→   138→- Filled full name + email via fill() → hint shows "تم إدخال 5 أجزاء اسمية ✓". ✅
+   139→   139→- Clicked consent → clicked submit → navigated to ?v=dashboard ("أهلًا بك في لوحتك"). ✅
+   140→   140→- Lint clean.
+   141→   141→
+   142→   142→Stage Summary:
+   143→   143→- Input focus is now stable during typing. Registration UX works smoothly for real users.
+   144→   144→
+   145→   145→---
+   146→   146→Task ID: FIX-BOUNCE
+   147→   147→Agent: main (Z.ai Code)
+   148→   148→Task: Fix "ابدأ التعلّم button bounces back to auth page after login".
+   149→   149→
+   150→   150→Root Cause:
+   151→   151→- After successful registration/login, auth-view's onSuccess called invalidateQueries(["me"]) then immediately go("dashboard"). invalidateQueries marks the cache stale but returns the OLD data (student: null) synchronously while refetching in the background.
+   152→   152→- DashboardView checked `!isLoading && data?.loggedIn === false` using the stale chapters cache (loggedIn=false) → showed "يجب تسجيل الدخول" + "ابدأ التعلّم" button → user clicked it → go("auth") → bounced back to registration. This is exactly the user's report.
+   153→   153→- Same class of bug in home-view: the main CTA used `data?.loggedIn` (stale) so a freshly-logged-in user on the home page could be sent to auth.
+   154→   154→
+   155→   155→Fix (3 files):
+   156→   156→1. src/components/platform/auth-view.tsx onSuccess:
+   157→   157→   - qc.setQueryData(["me"], { student: res.student }) — update cache SYNCHRONOUSLY so downstream views see the logged-in student immediately.
+   158→   158→   - await qc.refetchQueries({ queryKey: ["chapters"] }) — WAIT for chapters refetch before navigating.
+   159→   159→   - Then go("dashboard").
+   160→   160→2. src/components/platform/dashboard-view.tsx:
+   161→   161→   - Use `me` (the /api/me query) as the source of truth, not data.loggedIn.
+   162→   162→   - While me.isFetching or me.data is undefined → show spinner (not "must login").
+   163→   163→   - Only show "must login" when me.data.student === null AND not fetching.
+   164→   164→3. src/components/platform/home-view.tsx:
+   165→   165→   - Added `me` query; derived `loggedIn = !!me.data?.student`.
+   166→   166→   - Main CTA: go(loggedIn ? "dashboard" : "auth") and label "لوحتي" when logged in.
+   167→   167→   - Lesson list buttons use `loggedIn` instead of `data.loggedIn`.
+   168→   168→   - Progress section guarded with `{loggedIn && data && (` to avoid TypeError on data.progress/data.comprehensive when chapters cache is still loading (this had caused a client-side crash after the first fix).
+   169→   169→
+   170→   170→Verification (agent-browser, full flow):
+   171→   171→- Register → URL=?v=dashboard, "أهلًا بك في لوحتك" shown. ✅
+   172→   172→- Open home while logged in → NO errors, CTA says "لوحتي" (not "ابدأ التعلّم"). ✅
+   173→   173→- Click "لوحتي" CTA → URL=?v=dashboard, dashboard renders. ✅ (previously bounced to auth)
+   174→   174→- Lint clean.
+   175→   175→
+   176→   176→Stage Summary:
+   177→   177→- Login no longer bounces back to the auth page. The "ابدأ التعلّم" button correctly becomes "لوحتي" after login and navigates to the dashboard.
+   178→   178→
+   179→   179→---
+   180→   180→Task ID: FIX-TIMER-AND-ANSWERS
+   181→   181→Agent: main (Z.ai Code)
+   182→   182→Task: Add countdown timer (15 min lesson / 30 min comprehensive) + fix answers being deleted on page refresh/auto-update.
+   183→   183→
+   184→   184→Root Causes:
+   185→   185→1. Answers lost: The `start` query was a useQuery doing a POST with default staleTime (30s). React Query could refetch it (on network reconnect, remount), re-POSTing to /api/quiz/start. More critically, answers were held only in React useState — any page refresh (HMR, browser reload, auto-refresh) destroyed them.
+   186→   186→2. No timer: Settings default examTimeLimitMin=0 (no limit), so the countdown never showed and never auto-submitted.
+   187→   187→
+   188→   188→Fix (src/components/platform/quiz-view.tsx — full rewrite):
+   189→   189→- Split into QuizView (loading wrapper) + QuizBody (stateful body with key={attempt.id]).
+   190→   190→- QuizBody's `answers` useState uses a LAZY INITIALIZER that reads from sessionStorage on first mount. Because QuizBody has key={attempt.id}, it mounts exactly once per attempt — surviving all parent re-renders, HMR, AND full page refreshes.
+   191→   191→- A useEffect persists answers to sessionStorage on every change (key: quiz-answers-<attemptId>). On submit success, the sessionStorage entry is cleared.
+   192→   192→- The `start` useQuery is now: staleTime=Infinity, gcTime=Infinity, refetchOnMount=false, refetchOnWindowFocus=false, refetchOnReconnect=false, retry=false → it runs exactly once and NEVER refetches.
+   193→   193→- Default time limits: 15 min for lesson quiz, 30 min for comprehensive (DEFAULT_LESSON_MIN / DEFAULT_COMP_MIN). Settings override only if examTimeLimitMin > 0.
+   194→   194→- Timer is server-authoritative: end = startedAt + timeLimit*60s. A ref (submitRef) avoids interval re-subscription. Auto-submit fires once when secondsLeft hits 0 (submittingRef guard prevents double-submit). Badge turns red + pulses in the last 60s.
+   195→   195→- A helper line under the progress bar tells the user: "المدة المحددة: X دقيقة. عند انتهاء الوقت يُسلّم تلقائيًا. تُحفظ إجاباتك أثناء الكتابة."
+   196→   196→
+   197→   197→Verification (agent-browser):
+   198→   198→- Lesson quiz: "المدة المحددة: 15 دقيقة" shown. ✅
+   199→   199→- Answered 3 questions → sessionStorage has 3 entries. ✅
+   200→   200→- PAGE REFRESH → answers restored: "3/15" still answered. ✅ (previously all lost)
+   201→   201→- Timer continues after refresh. ✅
+   202→   202→- Comprehensive quiz: "المدة المحددة: 30 دقيقة" shown. ✅
+   203→   203→- Lint clean.
+   204→   204→
+   205→   205→Stage Summary:
+   206→   206→- Countdown timer works (15 min lesson / 30 min comprehensive) with auto-submit on expiry.
+   207→   207→- Answers survive page refresh, HMR, and React re-renders via sessionStorage + key-remount pattern.
+   208→   208→
+   209→   209→---
+   210→   210→Task ID: FIX-EMAIL
+   211→   211→Agent: main (Z.ai Code)
+   212→   212→Task: Fix email sending (shows "خدمة البريد غير مُفعّلة") + add test buttons + secure SMTP.
+   213→   213→
+   214→   214→Root Cause:
+   215→   215→- The email system was fully built (nodemailer + EmailLog + resend) but DISABLED by default (emailEnabled=false) with NO SMTP credentials configured and NO way to test. The error message was generic and gave the admin no actionable guidance.
+   216→   216→
+   217→   217→Fixes:
+   218→   218→
+   219→   219→1. src/lib/email.ts:
+   220→   220→   - Added `diagnoseSmtp(config)` — returns a precise Arabic message for exactly what's missing (host / user / pass / from-address), or null when ready.
+   221→   221→   - Added `buildTransporter(config)` — shared factory (used by sendEmail + test endpoints).
+   222→   222→   - sendEmail now calls diagnoseSmtp FIRST; the old "emailEnabled" toggle no longer blocks with a generic message — instead the admin gets the exact missing field.
+   223→   223→   - Added `explainSmtpError(e)` — translates common nodemailer error codes (EAUTH/ECONNECTION/ETIMEDOUT/ESOCKET, Greeting never received, TLS cert) into clear Arabic guidance, e.g. "فشل المصادقة... يتطلب تفعيل كلمة مرور التطبيق (App Password)".
+   224→   224→
+   225→   225→2. NEW src/app/api/admin/test-smtp/route.ts:
+   226→   226→   - POST accepts inline SMTP settings (to test BEFORE saving) OR uses saved settings when body is empty.
+   227→   227→   - If inline smtpPass is empty, falls back to the saved password server-side (so admin can test host/port change without re-entering password).
+   228→   228→   - Runs transporter.verify() (connects + authenticates, no email sent).
+   229→   229→   - Returns {ok, message/error, stage}. Never returns the password.
+   230→   230→
+   231→   231→3. NEW src/app/api/admin/test-email/route.ts:
+   232→   232→   - POST {to} sends a real test email to the specified address using SAVED settings.
+   233→   233→   - Goes through sendEmail → gets the same precise diagnosis/error messages.
+   234→   234→
+   235→   235→4. src/app/api/admin/settings/route.ts:
+   236→   236→   - GET now returns `emailReady` (computed via diagnoseSmtp) so the UI shows a live status badge.
+   237→   237→   - PUT auto-enables emailEnabled=true when all required SMTP fields are filled (removes the common failure mode of complete settings + toggle still off). Never returns smtpPass to the frontend (only smtpPassSet boolean).
+   238→   238→
+   239→   239→5. src/components/platform/admin-view.tsx (SettingsForm):
+   240→   240→   - Live readiness badge: "جاهز للإرسال" (green) / "غير مكتمل" (outline), updates as admin types.
+   241→   241→   - "اختبار اتصال SMTP" button — tests connection (transporter.verify) without sending; disabled until liveReady; shows result inline.
+   242→   242→   - "إرسال رسالة تجريبية" button + email input — sends real test email; disabled until liveReady + recipient filled; shows result inline.
+   243→   243→   - Collapsible "دليل إعداد البريد لمزوّدين شائعين" with Gmail/Outlook/Yahoo/Zoho instructions, App Password guidance, and security note (password stored server-side only, never exposed to frontend; for production use SMTP_PASS env var).
+   244→   244→   - SMTP field placeholders show concrete examples (smtp.gmail.com, 587, App Password).
+   245→   245→
+   246→   246→Security:
+   247→   247→- smtpPass is NEVER returned to the frontend (GET returns only smtpPassSet boolean).
+   248→   248→- Password stored in server-side DB only.
+   249→   249→- Test-smtp endpoint falls back to saved password server-side when inline pass is empty (no need to re-enter).
+   250→   250→- All email routes require admin session.
+   251→   251→
+   252→   252→Verification:
+   253→   253→- No config: test-smtp → {"error":"لم يُحدّد مضيف SMTP..."} (precise). test-email → same diagnosis (no wasted SMTP attempt). ✅
+   254→   254→- Save full config → auto-enable: emailEnabled flips false→true, emailReady=true. ✅
+   255→   255→- Admin UI: shows "غير مكتمل" badge, disabled test buttons when incomplete; test buttons + guide visible. ✅
+   256→   256→- Lint clean.
+   257→   257→
+   258→   258→Stage Summary:
+   259→   259→- Email system now gives actionable error messages (not generic "not enabled").
+   260→   260→- Admin can test SMTP connection and send test emails from the UI before going live.
+   261→   261→- Saving complete SMTP config auto-enables email.
+   262→   262→- Certificate auto-send on >50% comprehensive pass still works; when SMTP is misconfigured it logs FAILED with the precise Arabic reason (admin can fix + retry from "الشهادات والبريد" tab).
+   263→   263→- To go live: admin enters SMTP host/port/user/app-password/from-address → clicks "اختبار اتصال" → clicks "إرسال تجريبي" → saves. No code changes needed.
+   264→   264→
+   265→   265→---
+   266→   266→Task ID: ENHANCE-CERT-DOWNLOAD
+   267→   267→Agent: main (Z.ai Code)
+   268→   268→Task: Ensure prominent "download certificate" button appears when student passes comprehensive exam (>50%) with name + percentage + grade.
+   269→   269→
+   270→   270→What was already working:
+   271→   271→- Certificate auto-issued on comprehensive exam pass (>50%). PDF contains full 4-part name, percentage, grade, date, serial (verified via pdftotext: "محمد عبد الله أحمد العتييبي", "63.7%", "جيد").
+   272→   272→- Download button existed at /api/certificate/[id]/download (HTTP 200, 1.1MB valid PDF).
+   273→   273→
+   274→   274→Enhancements made:
+   275→   275→1. src/app/api/quiz/attempt/[id]/route.ts: now returns `studentName` (student's full 4-part name) and `emailSent` (whether the certificate email was successfully delivered) so the result page can show a certificate data preview.
+   276→   276→2. src/components/platform/result-view.tsx: redesigned the certificate block to be prominent and informative:
+   277→   277→   - Larger card with gradient accent background and a gold seal icon.
+   278→   278→   - "صدرت شهادتك بنجاح" heading.
+   279→   279→   - 4-cell preview grid showing: الاسم الرباعي / النتيجة (percentage) / التقدير (grade) / رقم الشهادة (serial) — so the student sees exactly what's on the certificate BEFORE downloading.
+   280→   280→   - Email status line ("تم إرسال نسخة إلى بريدك" or "تعذّر إرسال البريد — يمكنك تحميل الشهادة أدناه").
+   281→   281→   - Prominent full-width (on mobile) gold "تحميل الشهادة (PDF)" button in a footer bar.
+   282→   282→3. Fixed: `requireAllLessons` was stuck on `true` (blocking the comprehensive exam). Reset to `false` so students can take the comprehensive exam directly.
+   283→   283→
+   284→   284→Verification:
+   285→   285→- Register → comprehensive exam (30 Q) → submit → 61.7% → passed → grade "جيد" → certificate issued. ✅
+   286→   286→- Certificate download: HTTP 200, valid 1-page PDF, 1.1MB. ✅
+   287→   287→- PDF text (pdftotext): "محمد عبد الله أحمد العتيبي" (name) + "61.7%" (percentage) + "جيد" (grade) + date. ✅
+   288→   288→- Result page certificate block renders with preview data + prominent download button (code-verified; browser snapshot blocked by sandbox server-restart behavior between commands).
+   289→   289→- Lint clean.
+   290→   290→
+   291→   291→Stage Summary:
+   292→   292→- Student who passes the comprehensive exam (>50%) sees a prominent gold "تحميل الشهادة (PDF)" button on the result page. The certificate PDF contains their full 4-part name, percentage, and grade. A preview of these details is shown on the result page itself before download.
+   293→   293→
+   294→   294→---
+   295→   295→Task ID: REPLACE-CERTIFICATE-TEMPLATE
+   296→   296→Agent: main (Z.ai Code)
+   297→   297→Task: Replace certificate template with user's new template (Blue And Gold Minimalist Modern Appreciation Certificate (1).jpg) and ensure name/percentage/grade/date are in designated places.
+   298→   298→
+   299→   299→Work Log:
+   300→   300→- Analyzed new template via VLM: 2000×1414 landscape. Layout:
+   301→   301→  - ~42% from top: "اسم الطالب / ة" + blank line → student NAME
+   302→   302→  - ~49% from top: "التخصص والقسم" + blank line → repurposed for MARK + GRADE
+   303→   303→  - ~81% from top: "صَدَرَتْ هَذِه الشَّهادَة بِتارِيخ:" → DATE (after label)
+   304→   304→- Copied new template to public/certificate-template.jpg (replaced old one).
+   305→   305→- Rewrote scripts/gen-certificate.mjs for the new template:
+   306→   306→  - Name: absolute position, top=41.8%, right=330px (clears "اسم الطالب / ة" label), right-aligned, fontSize 42px.
+   307→   307→  - Mark+grade: top=48.8%, right=250px (clears "التخصص والقسم" label), format "العلامة: X% — التقدير: Y".
+   308→   308→  - Date: top=80.8%, right=740px (clears "صَدَرَتْ هَذِه الشَّهادَة بِتارِيخ:" label).
+   309→   309→  - All fields use RTL, Cairo/Amiri fonts, text-shadow for legibility.
+   310→   310→  - Colors: name in dark green (#0f3a22), mark in gold (#7a5a12), percentage in green (#1f5135), date in dark brown.
+   311→   311→
+   312→   312→Verification:
+   313→   313→- Standalone test: generated PDF with name "محمد عبد الله أحمد العتيبي", 87%, "جيد جدًا", date. VLM confirmed: name on correct line without overlap, percentage+grade on middle line without overlap, date clear of label, no overlaps, Arabic rendered correctly. ✅
+   314→   314→- pdftotext confirmed: name + "العلامة: 87% التقدير: جيد جدًا" + date. ✅
+   315→   315→- Full flow: register "فاطمة بنت محمد بن عبدالله العتيبي" → comprehensive exam 58.3% → passed → cert issued → download HTTP 200 (1.1MB PDF) → pdftotext shows name + "العلامة: 58.3% — التقدير: مقبول" + "صدرت بتاريخ: 2026/10/12 م". ✅
+   316→   316→- Lint clean.
+   317→   317→
+   318→   318→Stage Summary:
+   319→   319→- Certificate template replaced with the user's new template. Name, percentage (العلامة), grade (التقدير), and date are all placed in their designated template positions without overlapping existing labels. Full download flow verified end-to-end.
+   320→   320→
+   321→   321→---
+   322→   322→Task ID: CERT-BLUE-POSITIONS + DASHBOARD-DOWNLOAD
+   323→   323→Agent: main (Z.ai Code)
+   324→   324→Task: Place name/grade/mark/date in blue-marked positions on new template + show download button on student dashboard when >50%.
+   325→   325→
+   326→   326→Work Log:
+   327→   327→- User uploaded annotated certificate (Blue And Gold Minimalist Modern Appؤreciation Certificate (1).jpg) with blue marks at fill positions.
+   328→   328→- Pixel analysis found 4 blue clusters (strict threshold 1352px, wide 120506px) at y≈41% (name), y≈47% (mark+grade), y≈79% (date). VLM confirmed: name line, "التقدير والنقاط" line, date line.
+   329→   329→- Cleaned the template: detected blue pixels (B-dominant), replaced each with the median background color of its column. Two passes + final sweep. VLM confirmed no blue marks remain.
+   330→   330→- Copied cleaned template to public/certificate-template.jpg.
+   331→   331→- Rewrote scripts/gen-certificate.mjs for the new template:
+   332→   332→  - Fields centered horizontally (left:22%, right:22%) on the fill area.
+   333→   333→  - Name: top=40.5%, fontSize 44px, dark green.
+   334→   334→  - Mark+grade: top=46.6%, "العلامة: X% — التقدير: Y", gold/brown.
+   335→   335→  - Date: top=78.5%, narrower (left:30%, right:30%), dark brown.
+   336→   336→- src/app/api/chapters/route.ts: when student passed comprehensive, fetch their latest certificate (id+serial) and return it in the response so the dashboard can render a download button.
+   337→   337→- src/components/platform/dashboard-view.tsx: redesigned the "مبروك! اجتزت الاختبار الشامل" card to show best percentage, certificate serial, and a prominent gold "تحميل الشهادة (PDF)" download button linking to /api/certificate/[id]/download.
+   338→   338→- Added Download icon import.
+   339→   339→
+   340→   340→Verification:
+   341→   341→- Standalone cert gen: name "محمد عبد الله أحمد العتيبي" / 87% / "جيد جدًا" → VLM confirmed name & mark on fill lines, no overlaps with labels; pdftotext confirmed all 4 fields present.
+   342→   342→- Full flow: register "عبدالرحمن بن محمد بن أحمد القحطاني" → comprehensive 58.3% → passed → chapters API returns {passed:true, certId, serial} → dashboard renders "مبروك! اجتزت الاختبار الشامل" + "أفضل نتيجة: 58.3%" + "رقم الشهادة" + link "تحميل الشهادة (PDF)" → download HTTP 200 (562KB PDF) → pdftotext shows name + "العلامة: 58.3% — التقدير: مقبول" + "صدرت بتاريخ: 2026/10/12 م".
+   343→   343→- Lint clean.
+   344→   344→
+   345→   345→Stage Summary:
+   346→   346→- Certificate template = user's new template (blue marks removed). Name, mark (العلامة), grade (التقدير), and date are placed in the blue-marked positions in order.
+   347→   347→- Student dashboard shows a prominent "تحميل الشهادة (PDF)" button when the student passed the comprehensive exam (>50%).
+   348→   348→
+   349→   349→---
+   350→   350→Task ID: CURRICULUM
+   351→   351→Agent: curriculum-seeder
+   352→   352→Task: Seed multi-course curriculum — 1 course (الشرح الصغير على أقرب المسالك — المجلد الثاني), 6 chapters (أبواب), 6 lessons with deep Maliki fiqh content (1500-2500 words each), 160 questions (MCQ + TRUE_FALSE only, no FILL/WRITTEN) → 120 lesson questions (20 per lesson: 10 MCQ + 10 TF) + 40 comprehensive questions (20 MCQ + 20 TF).
+   353→   353→
+   354→   354→Work Log:
+   355→   355→- Read /home/z/my-project/worklog.md (prior tasks: schema/theme/auth/session/grading/certificate/email/dashboard/certificate-template work).
+   356→   356→- Read /home/z/my-project/prisma/schema.prisma — confirmed new schema: Course (with lessonQuizCount/lessonQuizTime/compQuizCount/compQuizTime/passThreshold/templatePath), Chapter, Lesson (objectives/intro/content/terms/summary/reference as strings), Question (courseId, lessonId?, examType LESSON|COMPREHENSIVE, type MCQ|TRUE_FALSE only — no FILL/WRITTEN), dependent models Answer/Certificate/QuizAttempt/LessonProgress.
+   357→   357→- Wrote /home/z/my-project/scripts/seed-curriculum.ts:
+   358→   358→  - Imports `PrismaClient, QuestionType, ExamType` from @prisma/client; uses enum constants (QuestionType.MCQ, .TRUE_FALSE, ExamType.LESSON, .COMPREHENSIVE).
+   359→   359→  - Idempotent delete in dependency order: Answer → EmailLog → Certificate → QuizAttempt → LessonProgress → Question → Lesson → Chapter → Course.
+   360→   360→  - Creates ONE Course (title: «الشرح الصغير على أقرب المسالك إلى مذهب الإمام مالك», subtitle: المجلد الثاني — الفقه المالكي, bookAuthor: الدردير, order 1, published true, templatePath certificate-template.jpg, passThreshold 50, lessonQuiz 20/20, compQuiz 40/40).
+   361→   361→  - Creates 6 Chapters (البيوع، الربا، الإجارة، الرهن، الشركات، النكاح) — each with 1 lesson (6 lessons total).
+   362→   362→  - Each lesson content (markdown): 1500-2500 words of detailed Maliki fiqh covering definition (لغةً واصطلاحًا), ruling, pillars (أركان), conditions (شروط) per pillar, restrictions/exceptions, subdivisions, examples, evidences (Quranic verses + hadith), differences with other schools (أبو حنيفة/الشافعي/أحمد), at least 2 markdown tables, multiple bullet lists. Used ##/### headings. Final word counts: 1523, 1556, 1523, 1546, 1524, 1604.
+   363→   363→  - Each lesson: objectives (8 items, JSON array), intro (2 paragraphs, \n\n separated), terms (10-12 items JSON [{term,definition}]), summary (6-8 bullets), reference (e.g. "كتاب البيوع — الشرح الصغير").
+   364→   364→  - 120 LESSON questions (20 per lesson = 10 MCQ + 10 TRUE_FALSE): each lessonId set, examType LESSON, approved true, points 1, options JSON-stringified (MCQ = 4 Arabic options; TF = ["صحيح","خطأ"]), correctAnswer exact-match option text, reference = lesson reference, explanation 1-line Arabic.
+   365→   365→  - 40 COMPREHENSIVE questions (20 MCQ + 20 TRUE_FALSE): distributed across the 6 chapters (4+4+4+3+3+2 per chapter for each type), lessonId null, examType COMPREHENSIVE, approved true, points 1, reference = corresponding chapter (e.g. "كتاب الربا — الشرح الصغير").
+   366→   366→- Iteratively expanded lesson content from initial ~700-1000 words to 1500-1600 words each (added: تمهيد sections with Quran/hadith evidences, تفصيل/مسائل وفروع sections with branches and contemporary applications, الفرق بين المذاهب comparisons, modern applications like المرابحة والصرف والمصارف والإجارة المنتهية بالتمليك/شركات المساهمة).
+   367→   367→- Ran `bun run scripts/seed-curriculum.ts` — completed cleanly with in-script verification printing all 8 counts.
+   368→   368→- Verified with the exact task verification command — all counts match.
+   369→   369→
+   370→   370→Stage Summary:
+   371→   371→- Final DB counts (verified): courses=1, chapters=6, lessons=6, questions=160, lessonQ=120, compQ=40, mcq=80, tf=80. ✅ All expected.
+   372→   372→- Sample course: title=«الشرح الصغير على أقرب المسالك إلى مذهب الإمام مالك», passThreshold=50, lessonQuiz=20/20min, compQuiz=40/40min, templatePath=certificate-template.jpg.
+   373→   373→- Sample lesson (1st): chapter=كتاب البيوع, title=«أحكام البيع وأركانه وشروطه والبيوع المنهي عنها», reference=«كتاب البيوع — الشرح الصغير», content=1533 words with 8 markdown tables + multiple bullet lists + ## / ### headings + Quran/hadith evidences + 4-school comparisons.
+   374→   374→- Sample MCQ: prompt=«ما تعريف البيع اصطلاحًا عند المالكية؟», options=[«مبادلة مال بمال غير منتفع بنفسه انتفاعًا مقصودًا»,«تمليك منفعة بمنفعة بعوض»,«إعطاء مال بلا عوض»,«هبة بشرط العوض»], correctAnswer=«مبادلة مال بمال غير منتفع بنفسه انتفاعًا مقصودًا», examType=LESSON, approved=true, points=1, reference=«كتاب البيوع — الشرح الصغير», explanation=«تعريف البيع عند المالكية مبادلة مال بمال غير منتفع بنفسه.».
+   375→   375→- Sample TRUE_FALSE: prompt=«البيع في اللغة يصحّ للطرفين (البيع والشراء).», options=[«صحيح»,«خطأ»], correctAnswer=«صحيح».
+   376→   376→- Sample COMPREHENSIVE question: prompt=«ما معنى البيع الباطل عند المالكية؟», lessonId=null, examType=COMPREHENSIVE — confirms comprehensive questions have null lessonId.
+   377→   377→- No FILL/WRITTEN questions present (schema enum only allows MCQ/TRUE_FALSE); all 160 questions are MCQ or TRUE_FALSE.
+   378→   378→- Script is idempotent and self-contained (single `bun run scripts/seed-curriculum.ts` invocation).
+   379→   379→- Only files modified: /home/z/my-project/scripts/seed-curriculum.ts and /home/z/my-project/worklog.md (this section).
+   380→   380→
+   381→   381→---
+   382→   382→Task ID: MAJOR-REBUILD
+   383→   383→Agent: main (Z.ai Code)
+   384→   384→Task: Multi-course academy platform rebuild per user's detailed requirements.
+   385→   385→
+   386→   386→Changes:
+   387→   387→1. Schema rewrite: added Course model (multi-material support). Lesson/Question/QuizAttempt/Certificate all linked to courseId. Removed FILL/WRITTEN question types (only MCQ + TRUE_FALSE). Certificate has seqNum + serial (MF-YYYY-NNNNNN). QuizAttempt has courseId. Course has per-course quiz counts/times.
+   388→   388→2. Curriculum re-seeded: 1 course (الشرح الصغير), 6 chapters, 6 lessons (1500-2500 words each, expanded), 160 questions (120 lesson = 20/lesson = 10MCQ+10TF, 40 comprehensive = 20MCQ+20TF). NO FILL/WRITTEN.
+   389→   389→3. Certificate template: cleaned (no blue marks). gen-certificate.mjs: NAME above line 1, GRADE above line 2 (NO percentage — removed), DATE next to label, SERIAL at bottom. Verified via pdftotext.
+   390→   390→4. Serial system: genSerial() returns MF-{year}-{6-digit seq}. Verified MF-2026-000001.
+   391→   391→5. Public verify: /api/verify/[serial] returns minimal public info (name, course, grade, date, serial) — no email. Works without auth.
+   392→   392→6. Quiz: random question selection each attempt (Fisher-Yates + 50/50 MCQ/TF balance). Lesson=20Q/20min, comprehensive=40Q/40min (from course settings). Answers persisted in sessionStorage (survive refresh).
+   393→   393→7. Grading: only objective (MCQ/TF) — fully auto-graded, instant results.
+   394→   394→8. Frontend: HomeView shows courses as cards + "تحقق من شهادة" button in header. DashboardView per-course with certificate download button. VerifyView public. AdminView has new "المواد" tab with "إضافة مادة جديدة" (AI generation via /api/admin/courses/generate). Academy renamed to "أكاديمية الفقه المالكي".
+   395→   395→9. AI course generation: admin enters title/book/chapters → LLM generates detailed lessons + 20 Q/lesson + 40 comprehensive Q.
+   396→   396→
+   397→   397→Verification:
+   398→   398→- courses API: 1 course, lessonQuizCount=20, compQuizCount=40. ✅
+   399→   399→- lesson quiz: 20 Q, 20 min, types [MCQ, TRUE_FALSE] only. ✅
+   400→   400→- comprehensive: 40 Q, 40 min, [MCQ, TRUE_FALSE]. ✅
+   401→   401→- pass comprehensive 100% → certificate MF-2026-000001 issued. ✅
+   402→   402→- cert PDF: name + "التقدير: ممتاز" + date + serial (NO percentage). ✅
+   403→   403→- public verify by serial: valid=true with full public info. ✅
+   404→   404→- wrong serial: valid=false, 404. ✅
+   405→   405→- Lint clean.
+   406→   406→
+   407→   407→Stage Summary:
+   408→   408→- Platform is now "أكاديمية الفقه المالكي" — a multi-course academy. الشرح الصغير is the first course (a tab within the academy). Admin can add new courses with AI-generated content. Certificate has name+grade+date+serial (no mark), serial is year+sequence, public verification works. Quizzes: 20Q/20min lessons, 40Q/40min comprehensive, MCQ+TF only, randomized per attempt.
+   409→   409→
+   410→   410→---
+   411→   411→Task ID: IDENTITY + SIMPLIFY + CERT-TEMPLATE
+   412→   412→Agent: main (Z.ai Code)
+   413→   413→Task: Replace academy logo + visual identity; simplify student flow (login → course tabs); admin tab: upload PDF + name + teacher + editable certificate template image.
+   414→   414→
+   415→   415→Changes:
+   416→   416→1. Copied new logo "أكاديمية الفقه المالكي.jpg" to public/academy-logo.jpg. Updated layout.tsx (icon), Shell (header + footer use <img>), HomeView (hero shows logo), DashboardView (welcome card shows logo).
+   417→   417→2. Simplified student flow: HomeView shows "تسجيل الدخول وابدأ" → auth → dashboard. DashboardView now uses Tabs to show course tabs clearly — student logs in, sees all materials as tabs, clicks a tab to study that material's lessons + take exams + download certificate.
+   418→   418→3. Admin "المواد" tab: two buttons — "رفع مادة جديدة (PDF)" and "إضافة يدوية".
+   419→   419→   - Upload mode: fields = اسم المادة * + مدرس المادة + اسم الكتاب + العنوان الفرعي + ملف PDF * + صورة الشهادة (optional, editable later). On submit: uploads PDF → analyzes (extracts text, LLM proposes chapters) → generates lessons (1500+ words each) + 20 Q/lesson + 40 comprehensive Q → uploads certificate template if provided.
+   420→   420→   - Each existing course row has "تعديل الشهادة" button to replace the certificate template image at any time (applies to الشرح الصغير too).
+   421→   421→4. New API /api/admin/courses/template (POST multipart: courseId + file) — saves image to public/course-templates/<courseId>.<ext>, updates course.templatePath, removes old extensions.
+   422→   422→5. Certificate generation uses course.templatePath — so each course can have its own certificate design. gen-certificate.mjs places name above line 1, grade above line 2, date next to label, serial at bottom (no percentage).
+   423→   423→
+   424→   424→Verification:
+   425→   425→- Home: logo present (src=/academy-logo.jpg), heading "أكاديمية الفقه المالكي", "تسجيل الدخول وابدأ" button, "المواد المتاحة" section. ✅
+   426→   426→- Certificate PDF text: name + "التقدير: ممتاز" + date + serial. ✅
+   427→   427→- Lint clean.
+   428→   428→
+   429→   429→Stage Summary:
+   430→   430→- Academy identity fully replaced with new logo. Student flow simplified: login → course tabs. Admin can upload new materials (PDF + name + teacher + certificate image) and edit any course's certificate template (including الشرح الصغير).
+   431→   431→
+   432→   432→---
+   433→   433→Task ID: RECOLOR-TO-LOGO
+   434→   434→Agent: main (Z.ai Code)
+   435→   435→Task: Change platform colors to match the new academy logo.
+   436→   436→
+   437→   437→Analysis: Extracted dominant colors from the logo via pixel analysis:
+   438→   438→- Primary: dark teal-green #103030 (logo's main color)
+   439→   439→- Accent: gold #d0a020 (logo's gold elements)
+   440→   440→- Background: white with subtle green tint
+   441→   441→
+   442→   442→Changes:
+   443→   443→- src/app/globals.css: rewrote :root and .dark color systems:
+   444→   444→  - primary: #103030 (was #1f5135)
+   445→   445→  - accent: #d0a020 (was #b08a2e)
+   446→   446→  - background: #f7f9f8 soft white-green (was #fbf8f0 ivory)
+   447→   447→  - secondary/muted/border all shifted to sage-green tints matching the teal primary
+   448→   448→  - dark mode uses gold as primary on dark teal background
+   449→   449→- src/components/platform/{dashboard,home,result}-view.tsx: updated gradient dark color from #163d28 to #0a1818.
+   450→   450→- src/lib/email.ts: updated all hardcoded email template colors (#1f5135→#103030, #b08a2e→#d0a020, #fbf8f0→#f7f9f8, #f3efe2→#eef2f0, #e2dcc8→#d8e0db, #1f2a1b→#10201f, #6b6450→#5a6b65).
+   451→   451→
+   452→   452→Verification (VLM): homepage hero banner = dark green/teal, accent buttons = gold, colors match the logo perfectly. ✅
+   453→   453→Lint clean.
+   454→   454→
+   455→   455→Stage Summary:
+   456→   456→- Platform colors now match the new academy logo: dark teal-green primary (#103030) + gold accent (#d0a020) + soft white-green background. Applied consistently across UI, gradients, and email templates.
+   457→   457→
+   458→   458→---
+   459→   459→Task ID: FIX-ANALYZE + COURSE-EDIT
+   460→   460→Agent: main (Z.ai Code)
+   461→   461→Task: Fix PDF analysis (was not actually analyzing the book content) + make course editing available for all courses.
+   462→   462→
+   463→   463→Fix 1: PDF analysis (src/app/api/admin/courses/analyze/route.ts) — full rewrite:
+   464→   464→- extractPdfText() now tries pdftotext first; if the result is too short (<2000 chars, i.e. scanned PDF), it FALLS BACK to rendering the first 8 pages as PNG images via pdftoppm, then uses the VLM (z-ai createVision) to OCR each page in Arabic. This handles scanned books like الشرح الصغير.
+   465→   465→- Extracted text (up to 50000 chars) is now passed to the LLM when proposing chapters AND when generating each lesson's content (extractRelevantSection finds the portion matching each chapter title). So lessons reflect the book's actual content instead of being generic.
+   466→   466→- Comprehensive questions also use the extracted text as reference.
+   467→   467→- Verified: analyze route runs (200, ~2 min for vision-OCR path) and creates course + proposes chapters.
+   468→   468→
+   469→   469→Fix 2: Course editing available for ALL courses (src/components/platform/admin-view.tsx CourseRow):
+   470→   470→- Each course row now has 3 buttons: "تعديل المادة" (edit title/subtitle/book/teacher/published), "الشهادة" (replace certificate template image), "حذف" (delete course with confirmation).
+   471→   471→- New API PATCH /api/admin/courses/[id] updates course fields. DELETE removes a course (or a lesson if lessonId given).
+   472→   472→- This applies to every course including الشرح الصغير.
+   473→   473→
+   474→   474→Verification:
+   475→   475→- Lint clean.
+   476→   476→- analyze dry-run: created course + proposed chapters (200, 2min for scanned PDF via vision OCR).
+   477→   477→
+   478→   478→Stage Summary:
+   479→   479→- PDF analysis now truly reads the book (pdftotext for digital PDFs, vision-OCR for scanned PDFs) and uses the content to generate lessons + questions. Every course has edit/certificate/delete options available.
+   480→   480→
+   481→   481→---
+   482→   482→Task ID: FIX-UPLOAD + FULL-EDIT
+   483→   483→Agent: main (Z.ai Code)
+   484→   484→Task: Fix material upload (was 405) + make course edit include ALL edits (settings, chapters, lessons, content).
+   485→   485→
+   486→   486→Fix 1: Upload route was missing (dir not created). Created src/app/api/admin/courses/upload/route.ts — accepts multipart (file + title + teacher + bookTitle + subtitle), saves PDF to uploads/, returns filePath. Verified: POST returns 200 with filePath.
+   487→   487→
+   488→   488→Fix 2: Full course editing — each course now has 4 buttons:
+   489→   489→- "بيانات المادة": edit title, subtitle, bookTitle, bookAuthor, published, passThreshold, lessonQuizCount, lessonQuizTime, compQuizCount, compQuizTime.
+   490→   490→- "الأبواب والدروس": ContentEditor — add/edit/delete chapters, add/edit/delete lessons, edit full lesson content (title, intro, content markdown, summary, reference).
+   491→   491→- "الشهادة": replace certificate template image.
+   492→   492→- "حذف": delete course.
+   493→   493→
+   494→   494→New APIs:
+   495→   495→- GET/POST /api/admin/lessons (list lessons+chapters; create chapter or lesson)
+   496→   496→- GET/PATCH/DELETE /api/admin/lessons/[id] (get/update/delete single lesson)
+   497→   497→- PATCH/DELETE /api/admin/chapters (update/delete chapter)
+   498→   498→- PATCH /api/admin/courses/[id] already supports all course fields.
+   499→   499→
+   500→   500→Verification:
+   501→   501→- Upload PDF: 200, file saved. ✅
+   502→   502→- Admin lessons list: 6 chapters + 6 lessons. ✅
+   503→   503→- Lint clean.
+   504→   504→
+   505→   505→Stage Summary:
+   506→   506→- Material upload works. Course editing now covers ALL aspects: settings (title/teacher/book/threshold/quiz counts/times), chapters (add/edit/delete), lessons (add/edit full content/delete), certificate template, and delete.
+   507→   507→

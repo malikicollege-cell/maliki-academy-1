@@ -12,6 +12,9 @@ import { QuizView } from "@/components/platform/quiz-view";
 import { ResultView } from "@/components/platform/result-view";
 import { AdminView } from "@/components/platform/admin-view";
 import { VerifyView } from "@/components/platform/verify-view";
+import { ArticlesView } from "@/components/platform/articles-view";
+import { AboutView } from "@/components/platform/about-view";
+import { NewsView } from "@/components/platform/news-view";
 
 export default function Page() {
   return (
@@ -34,5 +37,8 @@ function Router() {
   if (view === "quiz") return <QuizView courseId={courseId} lessonId={lessonId} exam={exam} />;
   if (view === "result") return <ResultView attemptId={attempt} />;
   if (view === "admin") return <AdminView />;
+  if (view === "articles") return <ArticlesView />;
+  if (view === "about") return <AboutView />;
+  if (view === "news") return <NewsView id={id} />;
   return <HomeView />;
 }

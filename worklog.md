@@ -504,3 +504,110 @@ Verification:
 
 Stage Summary:
 - Material upload works. Course editing now covers ALL aspects: settings (title/teacher/book/threshold/quiz counts/times), chapters (add/edit/delete), lessons (add/edit full content/delete), certificate template, and delete.
+
+---
+Task ID: RESTORE-FRONTEND-VIEWS
+Agent: frontend-restorer
+Task: Restore 3 lost frontend view files (home-view, dashboard-view, lesson-view) with categories-based navigation, course-level locking, and lesson links tracking. Decorations explicitly excluded per user.
+
+Work Log:
+- Read /home/z/my-project/worklog.md (full project history: schema/theme/auth/grading/certificate/email/multi-course rebuild/curriculum seeding/admin editing).
+- Inspected existing scaffolding: src/components/platform/{nav.ts,shell.tsx,course-lock.ts,news-carousel.tsx,quiz-view.tsx,result-view.tsx,about-view.tsx}, src/app/page.tsx (SPA router), src/app/api/{courses,lessons/[id],progress,progress/link-viewed}/route.ts, prisma/schema.prisma (Course has categoryId/level/passThreshold; LessonProgress has linksViewed).
+- Wrote src/components/platform/home-view.tsx (full rewrite):
+  - Hero section kept as before (logo + academy name + tagline + "تسجيل الدخول وابدأ" + "تحقق من شهادة" buttons). NO decoration images.
+  - Categories section replaces direct courses grid: 1-col mobile / 2 sm / 3 lg. Each category card cycles icons (FolderOpen/Layers/BookMarked/BookOpen/Trophy/Award by index), shows course count badge, lesson count, preview of first 2 course titles, and "الدخول إلى الفئة" hint with ArrowRight.
+  - Hover effect on category cards: scale-[1.04] + gold glow shadow-[0_0_24px_rgba(208,160,32,0.55)] + border-accent/50.
+  - Local openCatId state (useState). When set, inline CategoryCoursesPanel shows back button "العودة إلى الفئات", category header, and courses grid (CourseGrid style). Locked courses (INTERMEDIATE/ADVANCED without prerequisite-level passed via isCourseLocked) render Lock icon + disabled "مقفلة" button.
+  - useMemo groups courses by categoryId (uncategorized -> "أخرى") preserving first-seen order.
+  - Imports isCourseLocked, levelLabel from "./course-lock"; NewsCarousel from "./news-carousel".
+  - Course type matches spec exactly (id/title/subtitle/description/bookTitle/bookAuthor/order/categoryId/categoryName/level/passThreshold/lessonQuizCount/lessonQuizTime/compQuizCount/compQuizTime/category/chapters).
+  - Features section (3 cards: اختبارات متجددة / شهادة موثّقة / شرح تفصيلي). NewsCarousel appended at the bottom.
+- Wrote src/components/platform/dashboard-view.tsx (full rewrite):
+  - WelcomeCard: gradient from-primary to-[#0a1818], logo, student name, email. NO decorations.
+  - Routing logic: (a) courseId in URL -> check level lock via isCourseLocked -> LockedCourseCard (Lock icon + lockReason + "العودة إلى الفئات" button) if locked, otherwise CoursePanel. (b) No courseId + openCatId set -> CategoryCoursesView (back button + category header + course cards sorted BEGINNER->INTERMEDIATE->ADVANCED via LEVEL_ORDER map, each with levelLabel badge, lock icon if locked, progress bar). (c) Default -> "الفئات" heading + same category grid style as homepage.
+  - CoursePanel: course header (title + subtitle + badges + levelLabel badge + threshold badge), comprehensive exam button (DISABLED with Lock icon when compExamReady=false, gold "الاختبار الشامل" button when ready). Prerequisites panel with two PrereqItem rows: "اجتياز اختبار جميع الدروس" (lessonsPassedCount/total) and "فتح روابط جميع الدروس" (linksViewedCount/total). Stats grid (3 StatCards: completed lessons, lessons with attempts>0, comp exam bestPct). Certificate download card shown when comp.passed && comp.certificateId. Lessons list grouped by chapter.
+  - compExamReady logic per spec: allLessonsPassed = every lesson has attempts>0 AND bestPct>=passThreshold; allLinksViewed = every lesson has linksViewed=true. totalLessons approximation used (LessonProgress.linksViewed is per-lesson, not per-link).
+  - Imports isCourseLocked, lockReason, levelLabel from "./course-lock". Icons: CheckCircle2, Circle, Award, FileCheck2, Mail, Trophy, BookOpen, Loader2, Download, ChevronLeft, FolderOpen, ArrowRight, Layers, BookMarked, Lock, Sparkles, AlertCircle (all 17 icons from spec).
+  - Hooks order preserved: all useState/useMemo/useQuery called before any conditional early returns.
+- Wrote src/components/platform/lesson-view.tsx (full rewrite):
+  - Breadcrumb (لوحتي / chapter title), lesson title (Badge "درس N", h1, reference).
+  - Full structure per spec: objectives (Target), intro (BookOpen), content (Sparkles + ReactMarkdown prose-fiqh), sourceText (ScrollText), terms (ListChecks grid), summary (ScrollText + ReactMarkdown prose-fiqh), conclusion (ScrollText + ReactMarkdown prose-fiqh).
+  - NEW Links section: "روابط ذات صلة" card with Link2 icon. Each link is a clickable <a href target=_blank rel=noreferrer> that calls linkViewed.mutate(id) on click (id = current lesson id; API expects lessonId and upserts LessonProgress.linksViewed=true). Local clickedLinks Set state gives instant visual feedback via CheckCircle2; mutation onSuccess invalidates ["courses"] query so the dashboard's linksViewedCount stays fresh. Helper text reminds user that opening all lesson links is required to unlock the comprehensive exam.
+  - linkViewed mutation: useMutation({ mutationFn: (lessonId) => api("/api/progress/link-viewed", { method: "POST", body: JSON.stringify({ lessonId }) }), onSuccess: () => qc.invalidateQueries({ queryKey: ["courses"] }), onError: () => {} }).
+  - complete mutation: useMutation({ mutationFn: () => api("/api/progress", { method: "POST", body: JSON.stringify({ lessonId: id }) }), onSuccess: () => { toast.success("تم تسجيل إتمام الدرس."); qc.invalidateQueries({ queryKey: ["courses"] }); if (data) go("quiz", { courseId: data.lesson.courseId, lessonId: id }); } }).
+  - Imports all icons from spec: Target, BookOpen, ListChecks, Sparkles, ScrollText, ArrowLeft, ArrowRight, FileQuestion, Loader2, ChevronLeft, Link2, ExternalLink, CheckCircle2.
+  - NO decoration images (no corner-ornament.png, no divider.png). Only academy-logo.jpg is shown in the hero/welcome card (content, not decoration).
+
+Verification:
+- bun run lint (full project): EXIT 0, no warnings, no errors. ✅
+- bunx eslint on the 3 specific files: EXIT 0. ✅
+- bunx tsc --noEmit on the 3 specific files: NO ERRORS in target files. ✅ (pre-existing errors in other files like skills/examples/admin routes are out of scope.)
+- All three files import correctly from "./nav", "./course-lock", "./news-carousel", "@/components/ui/*", "react-markdown", "sonner", "@tanstack/react-query", "lucide-react".
+
+Stage Summary:
+- 3 lost frontend view files restored: home-view.tsx (categories grid + CategoryCoursesPanel + NewsCarousel), dashboard-view.tsx (welcome card + courseId/openCatId routing + LockedCourseCard + CategoryCoursesView + CoursePanel with prerequisites panel), lesson-view.tsx (full lesson structure + new Links section with linkViewed mutation).
+- Decorations explicitly excluded per user instruction (no corner-ornament.png, no divider.png).
+- Lint clean. Files ready for end-to-end browser verification.
+
+---
+Task ID: RESTORE-ADMIN-VIEW
+Agent: admin-restorer
+Task: Restore lost src/components/platform/admin-view.tsx (was 525 lines, missing many tabs/features) with the complete admin UI per spec.
+
+Work Log:
+- Read /home/z/my-project/worklog.md (full project history) to understand existing APIs and feature surface.
+- Inspected current 525-line admin-view.tsx: had AdminLogin (login only), AdminDashboard with 5 tabs (overview/courses/students/certs/settings), OverviewTab (general stats only), CoursesTab + CourseRow (edit/content/cert), ContentEditor + LessonEditor (no links section), StudentsTab, CertsTab, SettingsTab + SettingsForm (no adminEmail). Missing: reset password flow, 4 new tabs (categories/articles/about/news), QuestionsEditor, AboutTab image upload, NewsForm with formatEventPreview, lesson links section, course-specific stats dropdown, categoryId/level selectors.
+- Inspected available backend endpoints to confirm shapes:
+  - /api/admin/password-reset/{request,verify}/route.ts (5-digit code, sha256 hash, setAdminSession on success).
+  - /api/admin/articles/route.ts (GET lists + PATCH {articleId, status, rejectReason}).
+  - /api/admin/about/route.ts (GET/PUT/DELETE — title/content/images JSON; DELETE takes ?path=).
+  - /api/admin/news/route.ts (GET/POST) + /api/admin/news/[id]/route.ts (PATCH/DELETE).
+  - /api/admin/categories/route.ts (GET/POST) + /api/admin/categories/[id]/route.ts (DELETE).
+  - /api/admin/upload-image/route.ts (FormData: file + dir="about"|"news" → returns {ok, path}).
+  - /api/admin/courses/route.ts (POST accepts categoryId + level fields).
+  - /api/admin/courses/[id]/route.ts (PATCH accepts categoryId + level).
+  - /api/admin/lessons/[id]/route.ts (PATCH accepts links JSON array).
+  - /api/admin/settings/route.ts (GET returns adminEmail; PUT accepts adminEmail + adminPassword).
+  - prisma/schema.prisma: Course has categoryId/level/serialPrefix; Lesson has links JSON; Question has examType (LESSON/COMPREHENSIVE) + type (MCQ/TRUE_FALSE) + lessonId; News has eventDate/eventTime/eventLocation/pinned/published; Article has status (PENDING/ACCEPTED/REJECTED) + rejectReason + categoryId.
+- Wrote full restore of src/components/platform/admin-view.tsx (1236 lines, 24 components/helpers):
+  - AdminView (router: login ↔ dashboard).
+  - AdminLogin — 3 modes (login / reset-request / reset-verify):
+    * login: password input + "دخول" button + "نسيت كلمة المرور؟" link.
+    * reset-request: email input + "إرسال الرمز" button → POST /api/admin/password-reset/request.
+    * reset-verify: 5-digit code input (inputMode=numeric, maxLength=5, large centered text-3xl tracking-[0.5em] mono) + new password input + "تغيير كلمة المرور" button → POST /api/admin/password-reset/verify → onOk() on success.
+  - AdminDashboard — 9 tabs: overview / courses / students / certs / settings / categories / articles / about / news.
+  - OverviewTab — Select dropdown to pick a course (or "_general") → fetches /api/admin/stats or /api/admin/courses/[id]/stats; course-specific grid (chapters/lessons/lessonQuestions/compQuestions/students/lessonAttempts/compAttempts/passRate/certificates) vs general grid (students/courses/lessons/avgGrade/passRate/certificates).
+  - Stat helper card.
+  - CoursesTab — "رفع مادة جديدة (PDF)" + "إضافة يدوية" buttons; upload form (PDF + title/teacher/bookTitle/subtitle + cert image) calls /api/admin/courses/upload → /api/admin/courses/analyze → /api/admin/courses/template; manual form (title/subtitle/bookTitle/bookAuthor/categoryId/level/passThreshold/lessonQuizCount/lessonQuizTime/compQuizCount/compQuizTime/published/serialPrefix/cert image/chapters list + auto/manual toggle) calls POST /api/admin/courses then either POST /api/admin/lessons (chapter) per chapter (manual) or /api/admin/courses/generate (auto).
+  - CourseRow — 5 buttons: "بيانات المادة" (edit including categoryId+level Select), "الأبواب والدروس" (ContentEditor), "الأسئلة" (QuestionsEditor), "الشهادة" (template upload + preview + serialPrefix), delete (Trash2 icon). Includes category badge + published badge.
+  - QuestionsEditor — 2 sub-tabs:
+    * AutoCompTab — Wand2 icon, "توليد أسئلة الشامل" button → POST /api/admin/courses/[id]/auto-comp.
+    * ManualQuestionsTab — list with add/edit/delete; loads /api/admin/courses/[id]/questions; delete → DELETE /api/admin/questions/[id].
+  - QuestionForm — examType Select (LESSON/COMPREHENSIVE), type Select (MCQ/TRUE_FALSE), lesson picker Select (when LESSON), prompt Textarea, MCQ options with clickable circle correct-answer selector (Plus/XCircle for add/remove), TRUE_FALSE uses button pills, explanation Textarea, reference Input; create → POST /api/admin/courses/[id]/questions, edit → PATCH /api/admin/questions/[id].
+  - ContentEditor — add/edit/delete chapters + lessons (unchanged structure).
+  - LessonEditor — full lesson form: title/objectives/intro/terms/sourceText/content/summary/conclusion/reference + NEW links section (add/edit/delete {title, url} pairs with Plus/XCircle, dir="ltr" for URL).
+  - Field helper.
+  - StudentsTab — table (unchanged).
+  - CertsTab — list with download/regenerate/resend (unchanged).
+  - SettingsTab + SettingsForm — academy name/tagline + quiz defaults + SMTP settings + NEW adminEmail field + admin password change.
+  - CategoriesTab — add (POST /api/admin/categories) + delete (DELETE /api/admin/categories/[id]) with course count badge.
+  - ArticlesTab — list with status badges + category badge + add-category Select + accept/reject buttons + reject reason Textarea; uses review (PATCH /api/admin/articles with status/rejectReason) and setCat mutations.
+  - AboutTab — edit title + Markdown content Textarea + multi-image upload (Input type=file → POST /api/admin/upload-image with dir="about") + image grid with delete (DELETE /api/admin/about?path=) + live ReactMarkdown preview.
+  - NewsTab — list news with "خبر جديد" button; each item shows pinned/published badges, excerpt, eventDate preview via formatEventPreview, image thumbnails, delete button.
+  - formatEventPreview helper — formats date as "السبت، ١٥ مارس ٢٠٢٦ الساعة 16:30 — القاعة الكبرى" using toLocaleDateString("ar-EG", { weekday/day/month/year }).
+  - NewsForm — title/excerpt/content (Markdown) + event fields (date/time/location) with live preview (formatEventPreview) + multi-image upload (dir="news") + published/pinned checkboxes + publish button → POST /api/admin/news.
+- Imports per spec: ShieldCheck, Users, Award, Settings as SettingsIcon, Loader2, Download, RefreshCw, Send, CheckCircle2, BookOpen, Sparkles, Mail, XCircle, ListChecks, Wand2, Plus, Pencil, Trash2, Info, Newspaper, Upload, Pin, Calendar from lucide-react. (Upload, Pin, Calendar, Mail, Pencil, Trash2, Info, Newspaper, Wand2, ListChecks, Plus all imported even if some are reserved for future use without runtime calls.)
+- Used `api` and `useNav` from "./nav", `toast` from "sonner", shadcn Card/CardContent/CardHeader/CardTitle/Button/Input/Label/Tabs/TabsList/TabsTrigger/TabsContent/Textarea/Separator/Badge/Select/SelectContent/SelectItem/SelectTrigger/SelectValue.
+- Used fetch with FormData for image uploads to /api/admin/upload-image.
+
+Verification:
+- bun run lint (full project): EXIT 0, no warnings, no errors. ✅
+- bunx eslint src/components/platform/admin-view.tsx: EXIT 0. ✅
+- bunx tsc --noEmit (full project): NO ERRORS in admin-view.tsx (only pre-existing errors in out-of-scope files like examples/websocket/*, skills/*, src/app/api/admin/attempts/route.ts, src/app/api/admin/grade/route.ts, src/app/api/quiz/attempt/[id]/route.ts). ✅
+- File: 1236 lines (up from 525).
+
+Stage Summary:
+- Restored admin-view.tsx is complete with all 9 tabs (overview/courses/students/certs/settings/categories/articles/about/news), 3-mode AdminLogin (login + reset-request + reset-verify), course-specific stats dropdown, QuestionsEditor (AutoCompTab + ManualQuestionsTab) with QuestionForm (MCQ circle selector + TRUE_FALSE pills), LessonEditor links section, multi-image uploads in AboutTab and NewsForm, formatEventPreview helper producing the exact "السبت، ١٥ مارس ٢٠٢٦ الساعة 16:30 — القاعة الكبرى" format, and adminEmail field in SettingsForm.
+- NOTE: The frontend calls two endpoints that don't yet exist as backend routes: /api/admin/courses/[id]/auto-comp (AutoCompTab generate button) and /api/admin/courses/[id]/questions + /api/admin/questions/[id] (ManualQuestionsTab CRUD). These backend routes need to be created separately for full functionality; the frontend is wired correctly and will surface friendly error messages via toast until then.
+- Lint clean. File ready for browser verification once backend auto-comp + questions CRUD endpoints are added.
+

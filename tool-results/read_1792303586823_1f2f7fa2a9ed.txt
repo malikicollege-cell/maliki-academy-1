@@ -1,0 +1,526 @@
+     1→"use client";
+     2→
+     3→import { useState } from "react";
+     4→import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+     5→import { api, useNav } from "./nav";
+     6→import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+     7→import { Button } from "@/components/ui/button";
+     8→import { Input } from "@/components/ui/input";
+     9→import { Label } from "@/components/ui/label";
+    10→import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+    11→import { Textarea } from "@/components/ui/textarea";
+    12→import { Separator } from "@/components/ui/separator";
+    13→import { Badge } from "@/components/ui/badge";
+    14→import { toast } from "sonner";
+    15→import { ShieldCheck, Users, Award, Settings as SettingsIcon, Loader2, Download, RefreshCw, Send, CheckCircle2, BookOpen, Sparkles, Mail, XCircle } from "lucide-react";
+    16→
+    17→export function AdminView() {
+    18→  const [authed, setAuthed] = useState(false);
+    19→  if (!authed) return <AdminLogin onOk={() => setAuthed(true)} />;
+    20→  return <AdminDashboard onLogout={() => setAuthed(false)} />;
+    21→}
+    22→
+    23→function AdminLogin({ onOk }: { onOk: () => void }) {
+    24→  const [pw, setPw] = useState("");
+    25→  const m = useMutation({ mutationFn: () => api("/api/admin/login", { method: "POST", body: JSON.stringify({ password: pw }) }), onSuccess: () => { toast.success("تم تسجيل دخول الإدارة."); onOk(); }, onError: (e: Error) => toast.error(e.message) });
+    26→  return (
+    27→    <div className="container mx-auto px-4 py-16 max-w-sm">
+    28→      <Card className="border-border"><CardHeader className="text-center"><div className="inline-grid place-items-center w-12 h-12 rounded-xl bg-primary text-primary-foreground mx-auto mb-2"><ShieldCheck className="w-6 h-6" /></div><CardTitle className="text-primary" style={{ fontFamily: "var(--font-amiri), serif" }}>لوحة الإدارة</CardTitle></CardHeader>
+    29→        <CardContent className="space-y-3"><Label htmlFor="apw">كلمة مرور الإدارة</Label><Input id="apw" type="password" value={pw} onChange={(e) => setPw(e.target.value)} dir="ltr" /><Button className="w-full gap-2" onClick={() => m.mutate()} disabled={!pw || m.isPending}>{m.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />} دخول</Button></CardContent>
+    30→      </Card>
+    31→    </div>
+    32→  );
+    33→}
+    34→
+    35→function AdminDashboard({ onLogout }: { onLogout: () => void }) {
+    36→  const { go } = useNav();
+    37→  const logout = useMutation({ mutationFn: () => api("/api/admin/logout", { method: "POST" }), onSuccess: onLogout });
+    38→  return (
+    39→    <div className="container mx-auto px-4 py-8 max-w-6xl">
+    40→      <div className="flex items-center justify-between mb-6">
+    41→        <div><h1 className="text-2xl font-bold text-primary flex items-center gap-2" style={{ fontFamily: "var(--font-amiri), serif" }}><ShieldCheck className="w-6 h-6 text-accent" /> لوحة الإدارة</h1><p className="text-sm text-muted-foreground">إدارة المواد والطلاب والشهادات</p></div>
+    42→        <Button variant="outline" size="sm" onClick={() => logout.mutate()} className="gap-1.5">خروج</Button>
+    43→      </div>
+    44→      <Tabs defaultValue="overview">
+    45→        <TabsList className="flex-wrap h-auto gap-1">
+    46→          <TabsTrigger value="overview" className="gap-1.5"><BookOpen className="w-4 h-4" /> نظرة عامة</TabsTrigger>
+    47→          <TabsTrigger value="courses" className="gap-1.5"><Sparkles className="w-4 h-4" /> المواد</TabsTrigger>
+    48→          <TabsTrigger value="students" className="gap-1.5"><Users className="w-4 h-4" /> الطلاب</TabsTrigger>
+    49→          <TabsTrigger value="certs" className="gap-1.5"><Award className="w-4 h-4" /> الشهادات والبريد</TabsTrigger>
+    50→          <TabsTrigger value="settings" className="gap-1.5"><SettingsIcon className="w-4 h-4" /> الإعدادات</TabsTrigger>
+    51→        </TabsList>
+    52→        <TabsContent value="overview" className="mt-4"><OverviewTab /></TabsContent>
+    53→        <TabsContent value="courses" className="mt-4"><CoursesTab /></TabsContent>
+    54→        <TabsContent value="students" className="mt-4"><StudentsTab /></TabsContent>
+    55→        <TabsContent value="certs" className="mt-4"><CertsTab /></TabsContent>
+    56→        <TabsContent value="settings" className="mt-4"><SettingsTab /></TabsContent>
+    57→      </Tabs>
+    58→      <div className="mt-6 text-center"><Button variant="ghost" onClick={() => go("home")}>العودة إلى الرئيسية</Button></div>
+    59→    </div>
+    60→  );
+    61→}
+    62→
+    63→function OverviewTab() {
+    64→  const { data, isLoading } = useQuery({ queryKey: ["admin-stats"], queryFn: () => api<{ stats: any }>("/api/admin/stats") });
+    65→  if (isLoading) return <Loader2 className="w-6 h-6 animate-spin mx-auto" />;
+    66→  const s = data?.stats;
+    67→  return <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    68→    <Stat label="الطلاب" value={s?.students} icon={<Users className="w-5 h-5" />} />
+    69→    <Stat label="المواد" value={s?.courses} icon={<BookOpen className="w-5 h-5" />} />
+    70→    <Stat label="الدروس" value={s?.lessons} icon={<BookOpen className="w-5 h-5" />} />
+    71→    <Stat label="متوسط الدرجات" value={`${s?.avgGrade ?? 0}%`} icon={<CheckCircle2 className="w-5 h-5" />} />
+    72→    <Stat label="نسبة اجتياز الشامل" value={`${s?.passRate ?? 0}%`} icon={<Award className="w-5 h-5" />} />
+    73→    <Stat label="الشهادات الصادرة" value={s?.certificates} icon={<Award className="w-5 h-5" />} />
+    74→  </div>;
+    75→}
+    76→function Stat({ label, value, icon }: { label: string; value: any; icon: React.ReactNode }) { return <Card className="border-border"><CardContent className="p-4"><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">{label}</span><span className="text-accent">{icon}</span></div><div className="text-2xl font-bold text-primary mt-2">{value ?? "—"}</div></CardContent></Card>; }
+    77→
+    78→function CoursesTab() {
+    79→  const qc = useQueryClient();
+    80→  const { data, isLoading } = useQuery({ queryKey: ["admin-courses"], queryFn: () => api<{ courses: any[] }>("/api/admin/courses") });
+    81→  const [mode, setMode] = useState<null | "upload" | "manual">(null);
+    82→
+    83→  // Upload form (PDF + title + teacher + certificate template)
+    84→  const [upForm, setUpForm] = useState({ title: "", teacher: "", bookTitle: "", subtitle: "" });
+    85→  const [pdfFile, setPdfFile] = useState<File | null>(null);
+    86→  const [certFile, setCertFile] = useState<File | null>(null);
+    87→  const [progress, setProgress] = useState<string>("");
+    88→  const upload = useMutation({
+    89→    mutationFn: async () => {
+    90→      if (!pdfFile) throw new Error("اختر ملف PDF.");
+    91→      if (!upForm.title) throw new Error("أدخل اسم المادة.");
+    92→      setProgress("جارٍ رفع الملف...");
+    93→      const fd = new FormData();
+    94→      fd.append("file", pdfFile);
+    95→      fd.append("title", upForm.title);
+    96→      fd.append("teacher", upForm.teacher);
+    97→      fd.append("bookTitle", upForm.bookTitle || upForm.title);
+    98→      fd.append("subtitle", upForm.subtitle);
+    99→      const upRes = await fetch("/api/admin/courses/upload", { method: "POST", body: fd });
+   100→      const upData = await upRes.json();
+   101→      if (!upRes.ok) throw new Error(upData.error || "رفع فاشل");
+   102→      // If a certificate template was provided, upload it too
+   103→      if (certFile) {
+   104→        const cfd = new FormData();
+   105→        cfd.append("courseId", upData.courseId || "");
+   106→        cfd.append("file", certFile);
+   107→        // Note: the analyze endpoint creates the course; we need its id. The analyze
+   108→        // returns the course, so we'll upload the template after analysis instead.
+   109→      }
+   110→      setProgress("جارٍ تحليل الكتاب وتوليد المحتوى (قد يستغرق دقائق)...");
+   111→      const anRes = await fetch("/api/admin/courses/analyze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ filePath: upData.filePath, title: upData.title, teacher: upData.teacher, bookTitle: upData.bookTitle, subtitle: upData.subtitle, generate: true }) });
+   112→      const anData = await anRes.json();
+   113→      if (!anRes.ok) throw new Error(anData.error || "تحليل فاشل");
+   114→      // Upload certificate template if provided
+   115→      if (certFile && anData.course?.id) {
+   116→        const cfd = new FormData();
+   117→        cfd.append("courseId", anData.course.id);
+   118→        cfd.append("file", certFile);
+   119→        await fetch("/api/admin/courses/template", { method: "POST", body: cfd });
+   120→      }
+   121→      return anData;
+   122→    },
+   123→    onSuccess: () => { toast.success("تم إنشاء المادة وتوليد المحتوى بنجاح."); qc.invalidateQueries({ queryKey: ["admin-courses"] }); setMode(null); setUpForm({ title: "", teacher: "", bookTitle: "", subtitle: "" }); setPdfFile(null); setCertFile(null); setProgress(""); },
+   124→    onError: (e: Error) => { toast.error(e.message); setProgress(""); },
+   125→  });
+   126→
+   127→  // Manual form
+   128→  const [genForm, setGenForm] = useState<any>({ title: "", subtitle: "", bookTitle: "", bookAuthor: "", published: true, passThreshold: 50, lessonQuizCount: 20, lessonQuizTime: 20, compQuizCount: 40, compQuizTime: 40, serialPrefix: "MF", autoGenerate: true, chapters: [{ title: "", lessonTitle: "" }] });
+   129→  const [genCertFile, setGenCertFile] = useState<File | null>(null);
+   130→  const gen = useMutation({
+   131→    mutationFn: async () => {
+   132→      const create = await api("/api/admin/courses", { method: "POST", body: JSON.stringify({ title: genForm.title, subtitle: genForm.subtitle, bookTitle: genForm.bookTitle, bookAuthor: genForm.bookAuthor, published: genForm.published, passThreshold: genForm.passThreshold, lessonQuizCount: genForm.lessonQuizCount, lessonQuizTime: genForm.lessonQuizTime, compQuizCount: genForm.compQuizCount, compQuizTime: genForm.compQuizTime, serialPrefix: genForm.serialPrefix }) });
+   133→      const courseId = (create as any).course.id;
+   134→      // Upload certificate template if provided
+   135→      if (genCertFile) {
+   136→        const cfd = new FormData(); cfd.append("courseId", courseId); cfd.append("file", genCertFile);
+   137→        await fetch("/api/admin/courses/template", { method: "POST", body: cfd });
+   138→      }
+   139→      // If manual mode: create chapters + empty lessons only (no AI generation)
+   140→      if (genForm.autoGenerate === false) {
+   141→        for (let i = 0; i < genForm.chapters.length; i++) {
+   142→          const ch = genForm.chapters[i];
+   143→          await api("/api/admin/lessons", { method: "POST", body: JSON.stringify({ type: "chapter", courseId, title: ch.title || `الباب ${i + 1}`, order: i + 1 }) });
+   144→        }
+   145→        return { ok: true, manual: true };
+   146→      }
+   147→      // Auto mode: AI generates full content + questions
+   148→      return api("/api/admin/courses/generate", { method: "POST", body: JSON.stringify({ courseId, chapters: genForm.chapters }) });
+   149→    },
+   150→    onSuccess: () => { toast.success("تم إنشاء المادة."); qc.invalidateQueries({ queryKey: ["admin-courses"] }); setMode(null); setGenForm({ title: "", subtitle: "", bookTitle: "", bookAuthor: "", published: true, passThreshold: 50, lessonQuizCount: 20, lessonQuizTime: 20, compQuizCount: 40, compQuizTime: 40, autoGenerate: true, chapters: [{ title: "", lessonTitle: "" }] }); setGenCertFile(null); },
+   151→    onError: (e: Error) => toast.error(e.message),
+   152→  });
+   153→
+   154→  if (isLoading) return <Loader2 className="w-6 h-6 animate-spin mx-auto" />;
+   155→
+   156→  return (
+   157→    <div className="space-y-4">
+   158→      <div className="flex flex-wrap gap-2">
+   159→        <Button className="gap-2" onClick={() => setMode(mode === "upload" ? null : "upload")}><Sparkles className="w-4 h-4" /> رفع مادة جديدة (PDF)</Button>
+   160→        <Button variant="outline" className="gap-2" onClick={() => setMode(mode === "manual" ? null : "manual")}><BookOpen className="w-4 h-4" /> إضافة يدوية</Button>
+   161→      </div>
+   162→
+   163→      {mode === "upload" && (
+   164→        <Card className="border-border"><CardHeader><CardTitle className="text-base text-primary">رفع مادة جديدة</CardTitle></CardHeader>
+   165→          <CardContent className="space-y-3">
+   166→            <div className="grid sm:grid-cols-2 gap-3">
+   167→              <Field label="اسم المادة *"><Input value={upForm.title} onChange={(e) => setUpForm({ ...upForm, title: e.target.value })} placeholder="مثال: مادة الفقه المالكي" /></Field>
+   168→              <Field label="مدرس المادة"><Input value={upForm.teacher} onChange={(e) => setUpForm({ ...upForm, teacher: e.target.value })} placeholder="اسم الشيخ/المدرس" /></Field>
+   169→              <Field label="اسم الكتاب (اختياري)"><Input value={upForm.bookTitle} onChange={(e) => setUpForm({ ...upForm, bookTitle: e.target.value })} /></Field>
+   170→              <Field label="العنوان الفرعي (اختياري)"><Input value={upForm.subtitle} onChange={(e) => setUpForm({ ...upForm, subtitle: e.target.value })} /></Field>
+   171→            </div>
+   172→            <Field label="ملف الكتاب (PDF) *">
+   173→              <Input type="file" accept="application/pdf" onChange={(e) => setPdfFile(e.target.files?.[0] || null)} />
+   174→            </Field>
+   175→            <Field label="صورة الشهادة التي ستصدر (اختياري — قابل للتعديل لاحقًا)">
+   176→              <Input type="file" accept="image/jpeg,image/png,image/jpg" onChange={(e) => setCertFile(e.target.files?.[0] || null)} />
+   177→            </Field>
+   178→            {pdfFile && <p className="text-xs text-muted-foreground">PDF: {pdfFile.name} ({Math.round(pdfFile.size / 1024)} ك.ب)</p>}
+   179→            {certFile && <p className="text-xs text-muted-foreground">الشهادة: {certFile.name}</p>}
+   180→            {progress && <div className="text-sm text-primary flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> {progress}</div>}
+   181→            <Button className="gap-2" onClick={() => upload.mutate()} disabled={upload.isPending || !pdfFile || !upForm.title}>
+   182→              {upload.isPending ? <><Loader2 className="w-4 h-4 animate-spin" /> جارٍ المعالجة...</> : <><Sparkles className="w-4 h-4" /> رفع وتحليل وتوليد المادة</>}
+   183→            </Button>
+   184→            <p className="text-xs text-muted-foreground">سيُرفع ملف PDF وصورة الشهادة، ثم يُحلّل النظام الكتاب ويولّد الأبواب والدروس بشروحات تفصيلية + 20 سؤالًا لكل درس و40 سؤالًا شاملًا آليًا.</p>
+   185→          </CardContent>
+   186→        </Card>
+   187→      )}
+   188→
+   189→      {mode === "manual" && (
+   190→        <Card className="border-border"><CardHeader><CardTitle className="text-base text-primary">إضافة مادة يدويًا</CardTitle></CardHeader>
+   191→          <CardContent className="space-y-3">
+   192→            <div className="grid sm:grid-cols-2 gap-3">
+   193→              <Field label="عنوان المادة *"><Input value={genForm.title} onChange={(e) => setGenForm({ ...genForm, title: e.target.value })} /></Field>
+   194→              <Field label="العنوان الفرعي / المدرس"><Input value={genForm.subtitle} onChange={(e) => setGenForm({ ...genForm, subtitle: e.target.value })} placeholder="مثال: المجلد الثاني" /></Field>
+   195→              <Field label="اسم الكتاب *"><Input value={genForm.bookTitle} onChange={(e) => setGenForm({ ...genForm, bookTitle: e.target.value })} /></Field>
+   196→              <Field label="المدرس/المؤلف"><Input value={genForm.bookAuthor} onChange={(e) => setGenForm({ ...genForm, bookAuthor: e.target.value })} placeholder="اسم الشيخ/المؤلف" /></Field>
+   197→              <Field label="نسبة النجاح %"><Input type="number" value={genForm.passThreshold} onChange={(e) => setGenForm({ ...genForm, passThreshold: Number(e.target.value) })} dir="ltr" /></Field>
+   198→              <Field label="عدد أسئلة الدرس"><Input type="number" value={genForm.lessonQuizCount} onChange={(e) => setGenForm({ ...genForm, lessonQuizCount: Number(e.target.value) })} dir="ltr" /></Field>
+   199→              <Field label="مدة اختبار الدرس (د)"><Input type="number" value={genForm.lessonQuizTime} onChange={(e) => setGenForm({ ...genForm, lessonQuizTime: Number(e.target.value) })} dir="ltr" /></Field>
+   200→              <Field label="عدد أسئلة الشامل"><Input type="number" value={genForm.compQuizCount} onChange={(e) => setGenForm({ ...genForm, compQuizCount: Number(e.target.value) })} dir="ltr" /></Field>
+   201→              <Field label="مدة الشامل (د)"><Input type="number" value={genForm.compQuizTime} onChange={(e) => setGenForm({ ...genForm, compQuizTime: Number(e.target.value) })} dir="ltr" /></Field>
+   202→            </div>
+   203→            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={genForm.published} onChange={(e) => setGenForm({ ...genForm, published: e.target.checked })} /> منشورة (مرئية للطلاب)</label>
+   204→
+   205→            <Field label="صورة الشهادة التي ستصدر (اختياري)">
+   206→              <Input type="file" accept="image/jpeg,image/png,image/jpg" onChange={(e) => setGenCertFile(e.target.files?.[0] || null)} />
+   207→            </Field>
+   208→            {genCertFile && <p className="text-xs text-muted-foreground">المحدد: {genCertFile.name}</p>}
+   209→            <Field label="رمز التحقق للمادة (بادئة أرقام الشهادات)">
+   210→              <Input value={genForm.serialPrefix} onChange={(e) => setGenForm({ ...genForm, serialPrefix: e.target.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4) })} dir="ltr" placeholder="مثال: MF للفقه، AQ للعقيدة" maxLength={4} />
+   211→            </Field>
+   212→            <p className="text-xs text-muted-foreground">كل شهادة تصدر من هذه المادة ستبدأ بهذا الرمز. مثال: <strong dir="ltr">{genForm.serialPrefix || "MF"}-2026-000001</strong></p>
+   213→
+   214→            <div className="space-y-2 pt-2 border-t border-border">
+   215→              <Label>الأبواب والدروس</Label>
+   216→              {genForm.chapters.map((ch, i) => (
+   217→                <div key={i} className="grid sm:grid-cols-[1fr_1fr_auto] gap-2 items-end">
+   218→                  <Field label={`الباب ${i + 1}`}><Input value={ch.title} onChange={(e) => { const c = [...genForm.chapters]; c[i] = { ...c[i], title: e.target.value }; setGenForm({ ...genForm, chapters: c }); }} /></Field>
+   219→                  <Field label="عنوان الدرس"><Input value={ch.lessonTitle} onChange={(e) => { const c = [...genForm.chapters]; c[i] = { ...c[i], lessonTitle: e.target.value }; setGenForm({ ...genForm, chapters: c }); }} /></Field>
+   220→                  <Button size="sm" variant="ghost" className="text-destructive mb-1" onClick={() => setGenForm({ ...genForm, chapters: genForm.chapters.filter((_: any, j: number) => j !== i) })}><XCircle className="w-4 h-4" /></Button>
+   221→                </div>
+   222→              ))}
+   223→              <Button variant="outline" size="sm" onClick={() => setGenForm({ ...genForm, chapters: [...genForm.chapters, { title: "", lessonTitle: "" }] })}>+ إضافة باب</Button>
+   224→            </div>
+   225→
+   226→            {/* Mode toggle: auto-generate vs manual-empty */}
+   227→            <div className="space-y-2 pt-2 border-t border-border">
+   228→              <Label>طريقة إنشاء المحتوى</Label>
+   229→              <div className="grid sm:grid-cols-2 gap-2">
+   230→                <button type="button" onClick={() => setGenForm({ ...genForm, autoGenerate: true })} className={`text-right rounded-lg border p-3 transition-colors ${genForm.autoGenerate !== false ? "border-primary bg-primary/5" : "border-border hover:bg-muted/50"}`}>
+   231→                  <div className="font-bold text-sm text-primary flex items-center gap-1.5"><Sparkles className="w-4 h-4" /> توليد تلقائي</div>
+   232→                  <p className="text-xs text-muted-foreground mt-1">يولّد الشرح التفصيلي والأهداف والمفردات والخلاصة والأسئلة لكل درس آليًا عبر الذكاء الاصطناعي.</p>
+   233→                </button>
+   234→                <button type="button" onClick={() => setGenForm({ ...genForm, autoGenerate: false })} className={`text-right rounded-lg border p-3 transition-colors ${genForm.autoGenerate === false ? "border-primary bg-primary/5" : "border-border hover:bg-muted/50"}`}>
+   235→                  <div className="font-bold text-sm text-primary flex items-center gap-1.5"><BookOpen className="w-4 h-4" /> إنشاء فارغة (تحرير يدوي)</div>
+   236→                  <p className="text-xs text-muted-foreground mt-1">ينشئ المادة والأبواب والدروس فارغة. تضيف لاحقًا الشرح والنصوص والأسئلة يدويًا من تبويب «الأبواب والدروس».</p>
+   237→                </button>
+   238→              </div>
+   239→            </div>
+   240→
+   241→            {genForm.autoGenerate === false ? (
+   242→              <Button className="gap-2" onClick={() => gen.mutate()} disabled={gen.isPending || !genForm.title || !genForm.bookTitle || genForm.chapters.length === 0}>{gen.isPending ? <><Loader2 className="w-4 h-4 animate-spin" /> جارٍ الإنشاء...</> : <><BookOpen className="w-4 h-4" /> إنشاء المادة (فارغة)</>}</Button>
+   243→            ) : (
+   244→              <Button className="gap-2" onClick={() => gen.mutate()} disabled={gen.isPending || !genForm.title || !genForm.bookTitle || genForm.chapters.length === 0}>{gen.isPending ? <><Loader2 className="w-4 h-4 animate-spin" /> جارٍ التوليد...</> : <><Sparkles className="w-4 h-4" /> توليد المادة والمحتوى</>}</Button>
+   245→            )}
+   246→            {genForm.autoGenerate === false
+   247→              ? <p className="text-xs text-muted-foreground">سيُنشئ المادة والأبواب والدروس بعناوينها فقط (بدون محتوى). بعد الإنشاء، اضغط «الأبواب والدروس» بجانب المادة لتحرير كل درس: العنوان، الأهداف، التمهيد، معاني المفردات، النص المراد شرحه، الشرح التفصيلي، الخلاصة، الخاتمة، ثم أضف الأسئلة.</p>
+   248→              : <p className="text-xs text-muted-foreground">سيُنشئ النظام المادة بكل الإعدادات المحددة، ويولّد الأبواب والدروس بشروحات تفصيلية، مع {genForm.lessonQuizCount} سؤالًا لكل درس و{genForm.compQuizCount} سؤالًا للامتحان الشامل آليًا.</p>
+   249→            }
+   250→          </CardContent>
+   251→        </Card>
+   252→      )}
+   253→
+   254→      {/* Existing courses list with editable certificate template */}
+   255→      <div className="space-y-3">
+   256→        {data?.courses.map((c) => <CourseRow key={c.id} course={c} />)}
+   257→      </div>
+   258→    </div>
+   259→  );
+   260→}
+   261→
+   262→function CourseRow({ course }: { course: any }) {
+   263→  const qc = useQueryClient();
+   264→  const [tab, setTab] = useState<null | "edit" | "cert" | "content" | "delete">(null);
+   265→  const [certFile, setCertFile] = useState<File | null>(null);
+   266→  const [editForm, setEditForm] = useState<any>({ title: course.title, subtitle: course.subtitle || "", bookTitle: course.bookTitle || "", bookAuthor: course.bookAuthor || "", published: course.published, passThreshold: course.passThreshold ?? 50, lessonQuizCount: course.lessonQuizCount ?? 20, lessonQuizTime: course.lessonQuizTime ?? 20, compQuizCount: course.compQuizCount ?? 40, compQuizTime: course.compQuizTime ?? 40, serialPrefix: course.serialPrefix || "MF" });
+   267→  const uploadTpl = useMutation({
+   268→    mutationFn: async () => { if (!certFile) throw new Error("اختر صورة."); const fd = new FormData(); fd.append("courseId", course.id); fd.append("file", certFile); const res = await fetch("/api/admin/courses/template", { method: "POST", body: fd }); const d = await res.json(); if (!res.ok) throw new Error(d.error || "فشل الرفع."); return d; },
+   269→    onSuccess: () => { toast.success("تم تحديث صورة الشهادة."); qc.invalidateQueries({ queryKey: ["admin-courses"] }); setTab(null); setCertFile(null); },
+   270→    onError: (e: Error) => toast.error(e.message),
+   271→  });
+   272→  const saveEdit = useMutation({
+   273→    mutationFn: () => api(`/api/admin/courses/${course.id}`, { method: "PATCH", body: JSON.stringify({ courseId: course.id, data: editForm }) }),
+   274→    onSuccess: () => { toast.success("تم تحديث بيانات المادة."); qc.invalidateQueries({ queryKey: ["admin-courses"] }); setTab(null); },
+   275→    onError: (e: Error) => toast.error(e.message),
+   276→  });
+   277→  const del = useMutation({
+   278→    mutationFn: () => api(`/api/admin/courses/${course.id}?courseId=${course.id}`, { method: "DELETE" }),
+   279→    onSuccess: () => { toast.success("تم حذف المادة."); qc.invalidateQueries({ queryKey: ["admin-courses"] }); setTab(null); },
+   280→    onError: (e: Error) => toast.error(e.message),
+   281→  });
+   282→  return (
+   283→    <Card className="border-border">
+   284→      <CardContent className="p-4">
+   285→        <div className="flex items-center justify-between gap-3 flex-wrap">
+   286→          <div className="min-w-0">
+   287→            <div className="font-bold text-primary">{course.title}</div>
+   288→            <div className="text-xs text-muted-foreground">{course._count.chapters} أبواب • {course._count.questions} سؤال • {course._count.certificates} شهادة</div>
+   289→            {course.bookAuthor && <div className="text-[11px] text-muted-foreground mt-0.5">المدرس: {course.bookAuthor}</div>}
+   290→          </div>
+   291→          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+   292→            <Badge variant={course.published ? "default" : "outline"}>{course.published ? "منشورة" : "مسودة"}</Badge>
+   293→            <Button size="sm" variant="outline" onClick={() => setTab(tab === "edit" ? null : "edit")} className="gap-1"><SettingsIcon className="w-4 h-4" /> بيانات المادة</Button>
+   294→            <Button size="sm" variant="outline" onClick={() => setTab(tab === "content" ? null : "content")} className="gap-1"><BookOpen className="w-4 h-4" /> الأبواب والدروس</Button>
+   295→            <Button size="sm" variant="outline" onClick={() => setTab(tab === "cert" ? null : "cert")} className="gap-1"><Award className="w-4 h-4" /> الشهادة</Button>
+   296→          </div>
+   297→        </div>
+   298→        {tab === "edit" && (
+   299→          <div className="mt-3 pt-3 border-t border-border space-y-3">
+   300→            <div className="grid sm:grid-cols-2 gap-3">
+   301→              <Field label="عنوان المادة"><Input value={editForm.title} onChange={(e) => setEditForm({ ...editForm, title: e.target.value })} /></Field>
+   302→              <Field label="العنوان الفرعي"><Input value={editForm.subtitle} onChange={(e) => setEditForm({ ...editForm, subtitle: e.target.value })} /></Field>
+   303→              <Field label="اسم الكتاب"><Input value={editForm.bookTitle} onChange={(e) => setEditForm({ ...editForm, bookTitle: e.target.value })} /></Field>
+   304→              <Field label="المدرس/المؤلف"><Input value={editForm.bookAuthor} onChange={(e) => setEditForm({ ...editForm, bookAuthor: e.target.value })} /></Field>
+   305→              <Field label="نسبة النجاح %"><Input type="number" value={editForm.passThreshold} onChange={(e) => setEditForm({ ...editForm, passThreshold: Number(e.target.value) })} dir="ltr" /></Field>
+   306→              <Field label="عدد أسئلة الدرس"><Input type="number" value={editForm.lessonQuizCount} onChange={(e) => setEditForm({ ...editForm, lessonQuizCount: Number(e.target.value) })} dir="ltr" /></Field>
+   307→              <Field label="مدة اختبار الدرس (د)"><Input type="number" value={editForm.lessonQuizTime} onChange={(e) => setEditForm({ ...editForm, lessonQuizTime: Number(e.target.value) })} dir="ltr" /></Field>
+   308→              <Field label="عدد أسئلة الشامل"><Input type="number" value={editForm.compQuizCount} onChange={(e) => setEditForm({ ...editForm, compQuizCount: Number(e.target.value) })} dir="ltr" /></Field>
+   309→              <Field label="مدة الشامل (د)"><Input type="number" value={editForm.compQuizTime} onChange={(e) => setEditForm({ ...editForm, compQuizTime: Number(e.target.value) })} dir="ltr" /></Field>
+   310→            </div>
+   311→            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={editForm.published} onChange={(e) => setEditForm({ ...editForm, published: e.target.checked })} /> منشورة (مرئية للطلاب)</label>
+   312→            <div className="flex items-center gap-2 pt-2 border-t border-border">
+   313→              <Button size="sm" className="gap-1" onClick={() => saveEdit.mutate()} disabled={saveEdit.isPending}>{saveEdit.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />} حفظ التعديلات</Button>
+   314→              <Button size="sm" variant="destructive" className="gap-1" onClick={() => { if (confirm("تأكيد حذف هذه المادة وجميع أبوابها ودروسها وأسئلتها؟ لا يمكن التراجع.")) del.mutate(); }} disabled={del.isPending}>{del.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <XCircle className="w-4 h-4" />} حذف المادة</Button>
+   315→            </div>
+   316→          </div>
+   317→        )}
+   318→        {tab === "content" && <ContentEditor courseId={course.id} />}
+   319→        {tab === "cert" && (
+   320→          <div className="mt-3 pt-3 border-t border-border space-y-3">
+   321→            {/* Certificate template image */}
+   322→            <Field label="صورة الشهادة الجديدة (JPG/PNG)"><Input type="file" accept="image/jpeg,image/png,image/jpg" onChange={(e) => setCertFile(e.target.files?.[0] || null)} /></Field>
+   323→            {certFile && <p className="text-xs text-muted-foreground">المحدد: {certFile.name}</p>}
+   324→            <Button size="sm" className="gap-1" onClick={() => uploadTpl.mutate()} disabled={uploadTpl.isPending || !certFile}>{uploadTpl.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Award className="w-4 h-4" />} رفع صورة الشهادة</Button>
+   325→            <p className="text-xs text-muted-foreground">سيُستبدل قالب الشهادة لهذه المادة.</p>
+   326→
+   327→            {/* Serial prefix */}
+   328→            <div className="pt-2 border-t border-border space-y-2">
+   329→              <Field label="رمز التحقق للمادة (بادئة أرقام الشهادات)">
+   330→                <Input value={editForm.serialPrefix} onChange={(e) => setEditForm({ ...editForm, serialPrefix: e.target.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4) })} dir="ltr" placeholder="مثال: MF للفقه المالكي، AQ للعقيدة، FQ للفقه" maxLength={4} />
+   331→              </Field>
+   332→              <p className="text-xs text-muted-foreground">كل شهادة تصدر من هذه المادة ستبدأ بهذا الرمز متبوعًا بالسنة ورقم تسلسلي. مثال: <strong dir="ltr">{editForm.serialPrefix || "MF"}-2026-000001</strong>. كل مادة لها تسلسل مستقل مختلف عن غيرها.</p>
+   333→              <Button size="sm" variant="outline" className="gap-1" onClick={() => saveEdit.mutate()} disabled={saveEdit.isPending}>{saveEdit.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />} حفظ رمز التحقق</Button>
+   334→            </div>
+   335→          </div>
+   336→        )}
+   337→      </CardContent>
+   338→    </Card>
+   339→  );
+   340→}
+   341→
+   342→function ContentEditor({ courseId }: { courseId: string }) {
+   343→  const qc = useQueryClient();
+   344→  const { data, isLoading } = useQuery({ queryKey: ["admin-lessons", courseId], queryFn: () => api<{ lessons: any[]; chapters: any[] }>(`/api/admin/lessons?courseId=${courseId}`) });
+   345→  const [editingLesson, setEditingLesson] = useState<string | null>(null);
+   346→  const [newChapterTitle, setNewChapterTitle] = useState("");
+   347→  const addChapter = useMutation({ mutationFn: () => api("/api/admin/lessons", { method: "POST", body: JSON.stringify({ type: "chapter", courseId, title: newChapterTitle }) }), onSuccess: () => { toast.success("أُضيف الباب."); qc.invalidateQueries({ queryKey: ["admin-lessons", courseId] }); setNewChapterTitle(""); }, onError: (e: Error) => toast.error(e.message) });
+   348→  const delChapter = useMutation({ mutationFn: (chapterId: string) => api(`/api/admin/chapters?chapterId=${chapterId}`, { method: "DELETE" }), onSuccess: () => { toast.success("حُذف الباب."); qc.invalidateQueries({ queryKey: ["admin-lessons", courseId] }); }, onError: (e: Error) => toast.error(e.message) });
+   349→  const updChapter = useMutation({ mutationFn: (v: { chapterId: string; title: string }) => api("/api/admin/chapters", { method: "PATCH", body: JSON.stringify(v) }), onSuccess: () => { qc.invalidateQueries({ queryKey: ["admin-lessons", courseId] }); }, onError: (e: Error) => toast.error(e.message) });
+   350→  const addLesson = useMutation({ mutationFn: (chapterId: string) => api("/api/admin/lessons", { method: "POST", body: JSON.stringify({ chapterId, courseId, title: "درس جديد" }) }), onSuccess: () => { toast.success("أُضيف الدرس."); qc.invalidateQueries({ queryKey: ["admin-lessons", courseId] }); }, onError: (e: Error) => toast.error(e.message) });
+   351→  if (isLoading) return <div className="mt-3 pt-3 border-t border-border"><Loader2 className="w-5 h-5 animate-spin text-primary" /></div>;
+   352→  const chapters = data?.chapters || []; const lessons = data?.lessons || [];
+   353→  return (
+   354→    <div className="mt-3 pt-3 border-t border-border space-y-3">
+   355→      <div className="flex gap-2"><Input value={newChapterTitle} onChange={(e) => setNewChapterTitle(e.target.value)} placeholder="اسم باب جديد" /><Button size="sm" className="gap-1 shrink-0" onClick={() => addChapter.mutate()} disabled={!newChapterTitle.trim()}>+ إضافة باب</Button></div>
+   356→      {chapters.map((ch) => { const chLessons = lessons.filter((l) => l.chapterId === ch.id); return (
+   357→        <div key={ch.id} className="rounded-lg border border-border p-3 bg-muted/30">
+   358→          <div className="flex items-center gap-2 mb-2"><Input value={ch.title} onChange={(e) => updChapter.mutate({ chapterId: ch.id, title: e.target.value })} className="font-semibold text-primary" /><Button size="sm" variant="ghost" className="text-destructive shrink-0" onClick={() => { if (confirm("حذف الباب ودروسه؟")) delChapter.mutate(ch.id); }}><XCircle className="w-4 h-4" /></Button></div>
+   359→          <div className="space-y-1">
+   360→            {chLessons.map((l) => (<div key={l.id} className="flex items-center justify-between gap-2 py-1 px-2 rounded hover:bg-background"><button onClick={() => setEditingLesson(editingLesson === l.id ? null : l.id)} className="text-sm text-right flex-1 truncate">{l.title}</button><Button size="sm" variant="ghost" onClick={() => setEditingLesson(editingLesson === l.id ? null : l.id)} className="text-xs">تعديل</Button></div>))}
+   361→            {editingLesson && chLessons.some((l) => l.id === editingLesson) && <LessonEditor key={editingLesson} lessonId={editingLesson} courseId={courseId} onDone={() => setEditingLesson(null)} />}
+   362→            <Button size="sm" variant="outline" className="gap-1 mt-1" onClick={() => addLesson.mutate(ch.id)}>+ درس</Button>
+   363→          </div>
+   364→        </div>
+   365→      );})}
+   366→      {chapters.length === 0 && <p className="text-sm text-muted-foreground">لا توجد أبواب. أضف بابًا جديدًا.</p>}
+   367→    </div>
+   368→  );
+   369→}
+   370→
+   371→function LessonEditor({ lessonId, courseId, onDone }: { lessonId: string; courseId: string; onDone: () => void }) {
+   372→  const qc = useQueryClient();
+   373→  const { data, isLoading } = useQuery({ queryKey: ["admin-lesson", lessonId], queryFn: () => api<{ lesson: any }>(`/api/admin/lessons/${lessonId}`) });
+   374→  const [form, setForm] = useState<any>(null);
+   375→  const save = useMutation({ mutationFn: () => api(`/api/admin/lessons/${lessonId}`, { method: "PATCH", body: JSON.stringify(form) }), onSuccess: () => { toast.success("حُفظ الدرس."); qc.invalidateQueries({ queryKey: ["admin-lesson", lessonId] }); }, onError: (e: Error) => toast.error(e.message) });
+   376→  const del = useMutation({ mutationFn: () => api(`/api/admin/lessons/${lessonId}`, { method: "DELETE" }), onSuccess: () => { toast.success("حُذف الدرس."); qc.invalidateQueries({ queryKey: ["admin-lessons", courseId] }); onDone(); }, onError: (e: Error) => toast.error(e.message) });
+   377→  if (isLoading || !data) return <div className="py-2"><Loader2 className="w-4 h-4 animate-spin" /></div>;
+   378→  if (!form) {
+   379→    const l = data.lesson;
+   380→    setForm({
+   381→      title: l.title,
+   382→      objectives: JSON.parse(l.objectives || "[]"),
+   383→      intro: l.intro,
+   384→      terms: JSON.parse(l.terms || "[]"),
+   385→      sourceText: l.sourceText || "",
+   386→      content: l.content,
+   387→      summary: l.summary,
+   388→      conclusion: l.conclusion || "",
+   389→      reference: l.reference || "",
+   390→    });
+   391→    return null;
+   392→  }
+   393→  const set = (k: string, v: any) => setForm((p: any) => ({ ...p, [k]: v }));
+   394→  return (
+   395→    <div className="mt-2 p-3 rounded-lg border border-primary/30 bg-background space-y-3 max-h-[60vh] overflow-y-auto custom-scroll">
+   396→      {/* العنوان */}
+   397→      <Field label="عنوان الدرس"><Input value={form.title} onChange={(e) => set("title", e.target.value)} /></Field>
+   398→
+   399→      {/* الأهداف التعليمية */}
+   400→      <div className="space-y-1.5">
+   401→        <Label className="text-xs text-muted-foreground">الأهداف التعليمية</Label>
+   402→        {form.objectives.map((obj: string, i: number) => (
+   403→          <div key={i} className="flex gap-2">
+   404→            <Input value={obj} onChange={(e) => { const a = [...form.objectives]; a[i] = e.target.value; set("objectives", a); }} className="text-sm" />
+   405→            <Button size="sm" variant="ghost" className="text-destructive shrink-0" onClick={() => set("objectives", form.objectives.filter((_: any, j: number) => j !== i))}><XCircle className="w-4 h-4" /></Button>
+   406→          </div>
+   407→        ))}
+   408→        <Button size="sm" variant="outline" onClick={() => set("objectives", [...form.objectives, ""])}>+ إضافة هدف</Button>
+   409→      </div>
+   410→
+   411→      {/* التمهيد */}
+   412→      <Field label="التمهيد"><Textarea rows={3} value={form.intro} onChange={(e) => set("intro", e.target.value)} /></Field>
+   413→
+   414→      {/* معاني المفردات */}
+   415→      <div className="space-y-1.5">
+   416→        <Label className="text-xs text-muted-foreground">معاني المفردات</Label>
+   417→        {form.terms.map((t: any, i: number) => (
+   418→          <div key={i} className="grid sm:grid-cols-[1fr_2fr_auto] gap-2 items-end">
+   419→            <Field label={`المفردة ${i + 1}`}><Input value={t.term} onChange={(e) => { const a = [...form.terms]; a[i] = { ...a[i], term: e.target.value }; set("terms", a); }} className="text-sm" /></Field>
+   420→            <Field label="المعنى"><Input value={t.definition} onChange={(e) => { const a = [...form.terms]; a[i] = { ...a[i], definition: e.target.value }; set("terms", a); }} className="text-sm" /></Field>
+   421→            <Button size="sm" variant="ghost" className="text-destructive" onClick={() => set("terms", form.terms.filter((_: any, j: number) => j !== i))}><XCircle className="w-4 h-4" /></Button>
+   422→          </div>
+   423→        ))}
+   424→        <Button size="sm" variant="outline" onClick={() => set("terms", [...form.terms, { term: "", definition: "" }])}>+ إضافة مفردة</Button>
+   425→      </div>
+   426→
+   427→      {/* النص المراد شرحه */}
+   428→      <Field label="النص المراد شرحه (إن وجد)"><Textarea rows={4} value={form.sourceText} onChange={(e) => set("sourceText", e.target.value)} placeholder="النص الأصلي من الكتاب إن وُجد" /></Field>
+   429→
+   430→      {/* الشرح التفصيلي */}
+   431→      <Field label="الشرح التفصيلي (Markdown)"><Textarea rows={12} value={form.content} onChange={(e) => set("content", e.target.value)} className="font-mono text-xs" dir="rtl" /></Field>
+   432→
+   433→      {/* الخلاصة */}
+   434→      <Field label="الخلاصة (Markdown)"><Textarea rows={4} value={form.summary} onChange={(e) => set("summary", e.target.value)} /></Field>
+   435→
+   436→      {/* الخاتمة */}
+   437→      <Field label="الخاتمة"><Textarea rows={3} value={form.conclusion} onChange={(e) => set("conclusion", e.target.value)} /></Field>
+   438→
+   439→      {/* المرجع */}
+   440→      <Field label="المرجع"><Input value={form.reference} onChange={(e) => set("reference", e.target.value)} /></Field>
+   441→
+   442→      {/* Actions */}
+   443→      <div className="flex gap-2 pt-2 border-t border-border sticky bottom-0 bg-background">
+   444→        <Button size="sm" className="gap-1" onClick={() => save.mutate()} disabled={save.isPending}>{save.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />} حفظ</Button>
+   445→        <Button size="sm" variant="ghost" onClick={onDone}>إلغاء</Button>
+   446→        <Button size="sm" variant="destructive" className="gap-1 mr-auto" onClick={() => { if (confirm("حذف هذا الدرس نهائيًا؟")) del.mutate(); }} disabled={del.isPending}>{del.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <XCircle className="w-4 h-4" />} حذف الدرس</Button>
+   447→      </div>
+   448→    </div>
+   449→  );
+   450→}
+   451→function Field({ label, children }: { label: string; children: React.ReactNode }) { return <div className="space-y-1.5"><Label className="text-xs text-muted-foreground">{label}</Label>{children}</div>; }
+   452→
+   453→function StudentsTab() {
+   454→  const { data, isLoading } = useQuery({ queryKey: ["admin-students"], queryFn: () => api<{ students: any[] }>("/api/admin/students") });
+   455→  if (isLoading) return <Loader2 className="w-6 h-6 animate-spin mx-auto" />;
+   456→  return <Card className="border-border"><CardContent className="p-0">{!data?.students.length ? <div className="p-6 text-center text-muted-foreground">لا يوجد طلاب.</div> : (
+   457→    <div className="max-h-[60vh] overflow-y-auto custom-scroll"><table className="w-full text-sm"><thead className="sticky top-0 bg-secondary/80 backdrop-blur"><tr className="text-right text-muted-foreground"><th className="p-2 font-medium">الطالب</th><th className="p-2 font-medium">الدروس</th><th className="p-2 font-medium">الشامل</th><th className="p-2 font-medium">الشهادات</th></tr></thead>
+   458→      <tbody>{data?.students.map((s) => <tr key={s.id} className="border-t border-border/50"><td className="p-2"><div className="font-medium text-foreground">{s.fullName}</div><div className="text-xs text-muted-foreground" dir="ltr">{s.email}</div></td><td className="p-2">{s.lessonsCompleted}</td><td className="p-2">{s.compAttempts ? `${s.compAttempts} محاولة` : "—"}</td><td className="p-2">{s.certificates.length > 0 ? <Badge>{s.certificates.length}</Badge> : "—"}</td></tr>)}</tbody>
+   459→    </table></div>
+   460→  )}</CardContent></Card>;
+   461→}
+   462→
+   463→function CertsTab() {
+   464→  const qc = useQueryClient();
+   465→  const { data, isLoading } = useQuery({ queryKey: ["admin-certs"], queryFn: () => api<{ certificates: any[] }>("/api/admin/certificates") });
+   466→  const resend = useMutation({ mutationFn: (id: string) => api("/api/admin/resend-email", { method: "POST", body: JSON.stringify({ certificateId: id }) }), onSuccess: async (d: any) => { if (d.ok) toast.success("تمت إعادة الإرسال."); else toast.error(d.error || "فشل."); qc.invalidateQueries({ queryKey: ["admin-certs"] }); }, onError: (e: Error) => toast.error(e.message) });
+   467→  const regen = useMutation({ mutationFn: (id: string) => api("/api/admin/regenerate-certificate", { method: "POST", body: JSON.stringify({ certificateId: id }) }), onSuccess: async () => { toast.success("تمت إعادة التوليد."); qc.invalidateQueries({ queryKey: ["admin-certs"] }); }, onError: (e: Error) => toast.error(e.message) });
+   468→  if (isLoading) return <Loader2 className="w-6 h-6 animate-spin mx-auto" />;
+   469→  const list = data?.certificates || [];
+   470→  if (!list.length) return <Card className="border-border"><CardContent className="p-6 text-center text-muted-foreground">لا توجد شهادات.</CardContent></Card>;
+   471→  return <div className="space-y-3">{list.map((c) => { const lastEmail = c.emailLogs?.[0]; return (
+   472→    <Card key={c.id} className="border-border"><CardContent className="p-4 flex flex-col lg:flex-row gap-3 lg:items-center justify-between">
+   473→      <div className="min-w-0"><div className="font-bold text-primary">{c.fullName}</div><div className="text-xs text-muted-foreground" dir="ltr">{c.studentEmail}</div><div className="text-xs text-muted-foreground mt-1 flex flex-wrap gap-x-3"><span>التقدير: <strong className="text-foreground">{c.grade}</strong></span><span>المادة: <strong className="text-foreground">{c.courseTitle}</strong></span><span>رقم: <strong className="text-foreground" dir="ltr">{c.serial}</strong></span></div>
+   474→        {lastEmail && <Badge variant={lastEmail.status === "SENT" ? "default" : lastEmail.status === "FAILED" ? "destructive" : "outline"} className="text-[10px] mt-1">{lastEmail.status === "SENT" ? "مُرسل" : lastEmail.status === "FAILED" ? "فشل" : "قيد الإرسال"}</Badge>}
+   475→      </div>
+   476→      <div className="flex gap-2 shrink-0">
+   477→        <Button size="sm" variant="outline" className="gap-1" asChild><a href={`/api/certificate/${c.id}/download`} target="_blank" rel="noreferrer"><Download className="w-4 h-4" /> تحميل</a></Button>
+   478→        <Button size="sm" variant="outline" className="gap-1" onClick={() => regen.mutate(c.id)} disabled={regen.isPending}><RefreshCw className="w-4 h-4" /> إعادة توليد</Button>
+   479→        <Button size="sm" className="gap-1" onClick={() => resend.mutate(c.id)} disabled={resend.isPending}><Send className="w-4 h-4" /> إعادة إرسال</Button>
+   480→      </div>
+   481→    </CardContent></Card>
+   482→  );})}</div>;
+   483→}
+   484→
+   485→function SettingsTab() {
+   486→  const qc = useQueryClient();
+   487→  const { data, isLoading } = useQuery({ queryKey: ["admin-settings"], queryFn: () => api<{ settings: any }>("/api/admin/settings") });
+   488→  const save = useMutation({ mutationFn: (body: any) => api("/api/admin/settings", { method: "PUT", body: JSON.stringify(body) }), onSuccess: async () => { toast.success("تم الحفظ."); qc.invalidateQueries({ queryKey: ["admin-settings"] }); }, onError: (e: Error) => toast.error(e.message) });
+   489→  if (isLoading || !data) return <Loader2 className="w-6 h-6 animate-spin mx-auto" />;
+   490→  return <SettingsForm initial={data.settings} onSave={(b) => save.mutate(b)} saving={save.isPending} />;
+   491→}
+   492→
+   493→function SettingsForm({ initial, onSave, saving }: { initial: any; onSave: (b: any) => void; saving: boolean }) {
+   494→  const [f, setF] = useState<any>({ ...initial, smtpPass: "", adminPassword: "", gradeScaleText: JSON.stringify(initial.gradeScale, null, 2) });
+   495→  const set = (k: string, v: any) => setF((p: any) => ({ ...p, [k]: v }));
+   496→  const liveReady = !!(f.smtpHost?.trim() && f.smtpUser?.trim() && (f.smtpPass?.trim() || f.smtpPassSet) && f.emailFromAddress?.trim());
+   497→  const submit = () => { const body: any = { ...f }; try { body.gradeScale = JSON.parse(f.gradeScaleText); } catch { toast.error("سلم التقديرات غير صالح."); return; } delete body.gradeScaleText; delete body.smtpPassSet; if (!f.smtpPass) delete body.smtpPass; if (!f.adminPassword) delete body.adminPassword; onSave(body); };
+   498→  return (
+   499→    <div className="space-y-5">
+   500→      <Card className="border-border"><CardHeader className="pb-2"><CardTitle className="text-base text-primary">بيانات الأكاديمية</CardTitle></CardHeader><CardContent className="grid sm:grid-cols-2 gap-3">
+   501→        <Field label="اسم الأكاديمية"><Input value={f.academyName} onChange={(e) => set("academyName", e.target.value)} /></Field>
+   502→        <Field label="الشعار/الوصف"><Input value={f.academyTagline} onChange={(e) => set("academyTagline", e.target.value)} /></Field>
+   503→        <Field label="عدد أسئلة الدرس الافتراضي"><Input type="number" value={f.defaultLessonQuizCount} onChange={(e) => set("defaultLessonQuizCount", Number(e.target.value))} dir="ltr" /></Field>
+   504→        <Field label="مدة درس افتراضية (د)"><Input type="number" value={f.defaultLessonQuizTime} onChange={(e) => set("defaultLessonQuizTime", Number(e.target.value))} dir="ltr" /></Field>
+   505→        <Field label="عدد أسئلة شامل افتراضي"><Input type="number" value={f.defaultCompQuizCount} onChange={(e) => set("defaultCompQuizCount", Number(e.target.value))} dir="ltr" /></Field>
+   506→        <Field label="مدة شامل افتراضية (د)"><Input type="number" value={f.defaultCompQuizTime} onChange={(e) => set("defaultCompQuizTime", Number(e.target.value))} dir="ltr" /></Field>
+   507→      </CardContent></Card>
+   508→      <Card className="border-border"><CardHeader className="pb-2"><div className="flex items-center justify-between"><CardTitle className="text-base text-primary">إعدادات البريد (SMTP)</CardTitle><Badge variant={liveReady ? "default" : "outline"} className={liveReady ? "bg-primary" : ""}>{liveReady ? "جاهز" : "غير مكتمل"}</Badge></div></CardHeader>
+   509→        <CardContent className="space-y-3">
+   510→          <div className="grid sm:grid-cols-2 gap-3">
+   511→            <Field label="اسم المُرسِل"><Input value={f.emailFromName} onChange={(e) => set("emailFromName", e.target.value)} /></Field>
+   512→            <Field label="بريد المُرسِل"><Input value={f.emailFromAddress} onChange={(e) => set("emailFromAddress", e.target.value)} dir="ltr" /></Field>
+   513→            <Field label="خادم SMTP"><Input value={f.smtpHost} onChange={(e) => set("smtpHost", e.target.value)} dir="ltr" /></Field>
+   514→            <Field label="المنفذ"><Input type="number" value={f.smtpPort} onChange={(e) => set("smtpPort", Number(e.target.value))} dir="ltr" /></Field>
+   515→            <Field label="المستخدم"><Input value={f.smtpUser} onChange={(e) => set("smtpUser", e.target.value)} dir="ltr" /></Field>
+   516→            <Field label={`كلمة المرور${f.smtpPassSet ? " (محفوظة)" : ""}`}><Input type="password" value={f.smtpPass} onChange={(e) => set("smtpPass", e.target.value)} dir="ltr" /></Field>
+   517→          </div>
+   518→          <Separator />
+   519→          <Field label="تغيير كلمة مرور الإدارة (اختياري)"><Input type="password" value={f.adminPassword} onChange={(e) => set("adminPassword", e.target.value)} dir="ltr" /></Field>
+   520→        </CardContent>
+   521→      </Card>
+   522→      <div className="flex justify-end"><Button onClick={submit} disabled={saving} className="gap-2">{saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />} حفظ</Button></div>
+   523→    </div>
+   524→  );
+   525→}
+   526→

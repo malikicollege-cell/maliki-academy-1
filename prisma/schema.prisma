@@ -1,6 +1,4 @@
 // Z.ai Platform — أكاديمية الفقه المالكي (multi-course platform)
-// Supports multiple courses (materials), each with its own book, template,
-// chapters/lessons/questions, and certificate.
 
 generator client {
   provider = "prisma-client-js"
@@ -24,12 +22,13 @@ model Student {
   attempts      QuizAttempt[]
   certificates  Certificate[]
   emailLogs     EmailLog[]
+  articles      Article[]
 }
 
-// A course = a material (e.g. الشرح الصغير). Each course has its own book,
-// certificate template, chapters/lessons/questions, and pass threshold.
 model Course {
   id            String   @id @default(cuid())
+  categoryId    String?
+  category      Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   title         String
   subtitle      String?
   bookTitle     String
@@ -37,21 +36,34 @@ model Course {
   description   String?
   order         Int      @default(0)
   published     Boolean  @default(true)
-  templatePath  String   // certificate template image path under /public
+  templatePath  String
   passThreshold Float    @default(50)
-  lessonQuizCount  Int   @default(20)  // questions per lesson quiz
-  lessonQuizTime   Int   @default(20)  // minutes
-  compQuizCount    Int   @default(40)  // questions per comprehensive exam
-  compQuizTime     Int   @default(40)  // minutes
-  serialPrefix     String  @default("MF") // certificate serial prefix for this course (e.g. MF, AQ, FQ)
+  lessonQuizCount  Int   @default(20)
+  lessonQuizTime   Int   @default(20)
+  compQuizCount    Int   @default(40)
+  compQuizTime     Int   @default(40)
+  serialPrefix     String  @default("MF")
+  level            String  @default("BEGINNER") // BEGINNER | INTERMEDIATE | ADVANCED
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   chapters     Chapter[]
-  questions    Question[]   // comprehensive questions attached to course
+  questions    Question[]
   certificates Certificate[]
   attempts     QuizAttempt[]
   lessons      Lesson[]
+}
+
+model Category {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  order       Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  courses Course[]
+  articles Article[]
 }
 
 model Chapter {
@@ -76,13 +88,14 @@ model Lesson {
   course     Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
   title      String
   order      Int      @default(0)
-  objectives String   // JSON string array
+  objectives String
   intro      String
-  content    String   // Markdown body (detailed explanation)
-  terms      String   // JSON: [{term, definition}]
+  content    String
+  terms      String
   summary    String
-  sourceText String   @default("") // النص المراد شرحه (إن وجد)
-  conclusion String   @default("") // الخاتمة
+  sourceText String   @default("")
+  conclusion String   @default("")
+  links      String   @default("[]") // JSON: [{title, url}]
   reference  String?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
@@ -100,6 +113,8 @@ model LessonProgress {
   lesson       Lesson    @relation(fields: [lessonId], references: [id], onDelete: Cascade)
   completed    Boolean   @default(false)
   completedAt  DateTime?
+  linksViewed  Boolean   @default(false)
+  linksViewedAt DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
@@ -125,8 +140,8 @@ model Question {
   examType         ExamType     @default(LESSON)
   type             QuestionType
   prompt           String
-  options          String       // JSON array (for MCQ/TRUE_FALSE)
-  correctAnswer    String       // correct option text
+  options          String
+  correctAnswer    String
   points           Float        @default(1)
   reference        String?
   explanation      String?
@@ -194,8 +209,8 @@ model Certificate {
   course      Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
   attemptId   String   @unique
   attempt     QuizAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
-  serial      String   @unique  // format: MF-YYYY-NNNNNN  (year + sequential number)
-  seqNum      Int      // sequential number within the year
+  serial      String   @unique
+  seqNum      Int
   fullName    String
   courseTitle String
   bookTitle   String
@@ -242,6 +257,7 @@ model Settings {
   requireAllLessons  Boolean @default(false)
   showAnswersAfter   Boolean @default(true)
   adminPasswordHash  String  @default("")
+  adminEmail         String?
   emailFromName      String  @default("أكاديمية الفقه المالكي")
   emailFromAddress   String  @default("no-reply@maliki-academy.edu")
   emailEnabled       Boolean @default(false)
@@ -260,4 +276,69 @@ model AuditLog {
   action    String
   detail    String?
   createdAt DateTime @default(now())
+}
+
+model Article {
+  id          String   @id @default(cuid())
+  studentId   String
+  student     Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  categoryId  String?
+  category    Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  title       String
+  authorName  String
+  email       String
+  country     String?
+  content     String
+  sources     String?
+  status      String   @default("PENDING")
+  rejectReason String?
+  submittedAt DateTime @default(now())
+  reviewedAt  DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([studentId])
+  @@index([status])
+  @@index([categoryId])
+}
+
+model AboutPage {
+  id          String   @id @default("singleton")
+  title       String   @default("من نحن")
+  content     String   @default("")
+  images      String   @default("[]")
+  updatedAt   DateTime @updatedAt
+}
+
+model News {
+  id          String   @id @default(cuid())
+  title       String
+  excerpt     String   @default("")
+  content     String   @default("")
+  images      String   @default("[]")
+  published   Boolean  @default(true)
+  pinned      Boolean  @default(false)
+  publishedAt DateTime @default(now())
+  eventDate   DateTime?
+  eventTime   String?
+  eventLocation String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([published])
+  @@index([publishedAt])
+  @@index([eventDate])
+}
+
+model AdminResetCode {
+  id        String   @id @default(cuid())
+  code      String
+  email     String
+  used      Boolean  @default(false)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([code])
+  @@index([email])
 }

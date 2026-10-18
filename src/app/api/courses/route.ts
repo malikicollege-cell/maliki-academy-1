@@ -2,13 +2,13 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getCurrentStudent } from "@/lib/auth";
 
-// List all published courses + per-course progress for the logged-in student.
 export async function GET() {
   const student = await getCurrentStudent();
   const courses = await db.course.findMany({
     where: { published: true },
     orderBy: { order: "asc" },
     include: {
+      category: { select: { id: true, name: true } },
       chapters: {
         orderBy: { order: "asc" },
         include: {
@@ -21,7 +21,7 @@ export async function GET() {
     },
   });
 
-  let progressMap: Record<string, { completed: boolean; bestPct: number; attempts: number }> = {};
+  let progressMap: Record<string, { completed: boolean; linksViewed: boolean; bestPct: number; attempts: number }> = {};
   let compMap: Record<string, { attempts: number; bestPct: number; passed: boolean; certificateId?: string; serial?: string }> = {};
 
   if (student) {
@@ -29,7 +29,7 @@ export async function GET() {
       const lessonIds = c.chapters.flatMap((ch) => ch.lessons.map((l) => l.id));
       const prog = await db.lessonProgress.findMany({
         where: { studentId: student.id, lessonId: { in: lessonIds } },
-        select: { lessonId: true, completed: true },
+        select: { lessonId: true, completed: true, linksViewed: true },
       });
       const att = await db.quizAttempt.findMany({
         where: { studentId: student.id, courseId: c.id, examType: "LESSON", status: { in: ["GRADED", "FAILED"] } },
@@ -40,6 +40,7 @@ export async function GET() {
         const a = att.filter((x) => x.lessonId === lid);
         progressMap[lid] = {
           completed: !!p?.completed,
+          linksViewed: !!p?.linksViewed,
           bestPct: a.length ? Math.max(...a.map((x) => x.percentage)) : 0,
           attempts: a.length,
         };
@@ -72,6 +73,8 @@ export async function GET() {
     courses: courses.map((c) => ({
       id: c.id, title: c.title, subtitle: c.subtitle, description: c.description,
       bookTitle: c.bookTitle, bookAuthor: c.bookAuthor, order: c.order,
+      categoryId: c.categoryId, categoryName: c.category?.name || null,
+      level: c.level, passThreshold: c.passThreshold,
       lessonQuizCount: c.lessonQuizCount, lessonQuizTime: c.lessonQuizTime,
       compQuizCount: c.compQuizCount, compQuizTime: c.compQuizTime,
       chapters: c.chapters,

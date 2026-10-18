@@ -11,8 +11,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { ShieldCheck, Users, Award, Settings as SettingsIcon, Loader2, Download, RefreshCw, Send, CheckCircle2, BookOpen, Sparkles, Mail, XCircle } from "lucide-react";
+import { ShieldCheck, Users, Award, Settings as SettingsIcon, Loader2, Download, RefreshCw, Send, CheckCircle2, BookOpen, Sparkles, Mail, XCircle, ListChecks, Wand2, Plus, Pencil, Trash2, Info, Newspaper, Upload, Pin, Calendar } from "lucide-react";
+import ReactMarkdown from "react-markdown";
 
 export function AdminView() {
   const [authed, setAuthed] = useState(false);
@@ -20,25 +22,109 @@ export function AdminView() {
   return <AdminDashboard onLogout={() => setAuthed(false)} />;
 }
 
+// ============================================================================
+// AdminLogin — 3 modes: login / reset-request / reset-verify
+// ============================================================================
 function AdminLogin({ onOk }: { onOk: () => void }) {
+  const [mode, setMode] = useState<"login" | "reset-request" | "reset-verify">("login");
+  // login state
   const [pw, setPw] = useState("");
-  const m = useMutation({ mutationFn: () => api("/api/admin/login", { method: "POST", body: JSON.stringify({ password: pw }) }), onSuccess: () => { toast.success("تم تسجيل دخول الإدارة."); onOk(); }, onError: (e: Error) => toast.error(e.message) });
+  const loginMut = useMutation({
+    mutationFn: () => api("/api/admin/login", { method: "POST", body: JSON.stringify({ password: pw }) }),
+    onSuccess: () => { toast.success("تم تسجيل دخول الإدارة."); onOk(); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  // reset-request state
+  const [resetEmail, setResetEmail] = useState("");
+  const reqMut = useMutation({
+    mutationFn: () => api("/api/admin/password-reset/request", { method: "POST", body: JSON.stringify({ email: resetEmail }) }),
+    onSuccess: (d: any) => { toast.success(d.message || "تم إرسال الرمز إلى بريد الإدارة."); setMode("reset-verify"); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  // reset-verify state
+  const [code, setCode] = useState("");
+  const [newPw, setNewPw] = useState("");
+  const verifyMut = useMutation({
+    mutationFn: () => api("/api/admin/password-reset/verify", { method: "POST", body: JSON.stringify({ code, newPassword: newPw }) }),
+    onSuccess: (d: any) => { toast.success(d.message || "تم تغيير كلمة المرور."); onOk(); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  if (mode === "reset-request") {
+    return (
+      <div className="container mx-auto px-4 py-16 max-w-sm">
+        <Card className="border-border">
+          <CardHeader className="text-center">
+            <div className="inline-grid place-items-center w-12 h-12 rounded-xl bg-primary text-primary-foreground mx-auto mb-2"><Mail className="w-6 h-6" /></div>
+            <CardTitle className="text-primary" style={{ fontFamily: "var(--font-amiri), serif" }}>استعادة كلمة المرور</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <p className="text-xs text-muted-foreground">أدخل بريد الإدارة المُسجَّل لاستقبال رمز التحقق.</p>
+            <Label htmlFor="rsemail">بريد الإدارة</Label>
+            <Input id="rsemail" type="email" value={resetEmail} onChange={(e) => setResetEmail(e.target.value)} dir="ltr" placeholder="admin@example.com" />
+            <Button className="w-full gap-2" onClick={() => reqMut.mutate()} disabled={!resetEmail || reqMut.isPending}>
+              {reqMut.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />} إرسال الرمز
+            </Button>
+            <Button variant="ghost" size="sm" className="w-full" onClick={() => { setMode("login"); setResetEmail(""); }}>العودة لتسجيل الدخول</Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  if (mode === "reset-verify") {
+    return (
+      <div className="container mx-auto px-4 py-16 max-w-sm">
+        <Card className="border-border">
+          <CardHeader className="text-center">
+            <div className="inline-grid place-items-center w-12 h-12 rounded-xl bg-primary text-primary-foreground mx-auto mb-2"><ShieldCheck className="w-6 h-6" /></div>
+            <CardTitle className="text-primary" style={{ fontFamily: "var(--font-amiri), serif" }}>تغيير كلمة المرور</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <p className="text-xs text-muted-foreground">أدخل الرمز المكوّن من 5 أرقام المُرسَل إلى بريد الإدارة.</p>
+            <Input
+              inputMode="numeric"
+              pattern="\d*"
+              maxLength={5}
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 5))}
+              dir="ltr"
+              className="text-center text-3xl tracking-[0.5em] font-mono py-3"
+              placeholder="00000"
+            />
+            <Label htmlFor="npw">كلمة المرور الجديدة</Label>
+            <Input id="npw" type="password" value={newPw} onChange={(e) => setNewPw(e.target.value)} dir="ltr" />
+            <Button className="w-full gap-2" onClick={() => verifyMut.mutate()} disabled={code.length !== 5 || !newPw || verifyMut.isPending}>
+              {verifyMut.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />} تغيير كلمة المرور
+            </Button>
+            <Button variant="ghost" size="sm" className="w-full" onClick={() => { setMode("login"); setCode(""); setNewPw(""); }}>العودة لتسجيل الدخول</Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   return (
     <div className="container mx-auto px-4 py-16 max-w-sm">
       <Card className="border-border"><CardHeader className="text-center"><div className="inline-grid place-items-center w-12 h-12 rounded-xl bg-primary text-primary-foreground mx-auto mb-2"><ShieldCheck className="w-6 h-6" /></div><CardTitle className="text-primary" style={{ fontFamily: "var(--font-amiri), serif" }}>لوحة الإدارة</CardTitle></CardHeader>
-        <CardContent className="space-y-3"><Label htmlFor="apw">كلمة مرور الإدارة</Label><Input id="apw" type="password" value={pw} onChange={(e) => setPw(e.target.value)} dir="ltr" /><Button className="w-full gap-2" onClick={() => m.mutate()} disabled={!pw || m.isPending}>{m.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />} دخول</Button></CardContent>
+        <CardContent className="space-y-3"><Label htmlFor="apw">كلمة مرور الإدارة</Label><Input id="apw" type="password" value={pw} onChange={(e) => setPw(e.target.value)} dir="ltr" /><Button className="w-full gap-2" onClick={() => loginMut.mutate()} disabled={!pw || loginMut.isPending}>{loginMut.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />} دخول</Button>
+        <button onClick={() => setMode("reset-request")} className="text-xs text-muted-foreground hover:text-primary underline-offset-2 hover:underline w-full text-center">نسيت كلمة المرور؟</button>
+        </CardContent>
       </Card>
     </div>
   );
 }
 
+// ============================================================================
+// AdminDashboard — 9 tabs
+// ============================================================================
 function AdminDashboard({ onLogout }: { onLogout: () => void }) {
   const { go } = useNav();
   const logout = useMutation({ mutationFn: () => api("/api/admin/logout", { method: "POST" }), onSuccess: onLogout });
   return (
     <div className="container mx-auto px-4 py-8 max-w-6xl">
       <div className="flex items-center justify-between mb-6">
-        <div><h1 className="text-2xl font-bold text-primary flex items-center gap-2" style={{ fontFamily: "var(--font-amiri), serif" }}><ShieldCheck className="w-6 h-6 text-accent" /> لوحة الإدارة</h1><p className="text-sm text-muted-foreground">إدارة المواد والطلاب والشهادات</p></div>
+        <div><h1 className="text-2xl font-bold text-primary flex items-center gap-2" style={{ fontFamily: "var(--font-amiri), serif" }}><ShieldCheck className="w-6 h-6 text-accent" /> لوحة الإدارة</h1><p className="text-sm text-muted-foreground">إدارة المواد والطلاب والشهادات والمحتوى</p></div>
         <Button variant="outline" size="sm" onClick={() => logout.mutate()} className="gap-1.5">خروج</Button>
       </div>
       <Tabs defaultValue="overview">
@@ -48,36 +134,86 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
           <TabsTrigger value="students" className="gap-1.5"><Users className="w-4 h-4" /> الطلاب</TabsTrigger>
           <TabsTrigger value="certs" className="gap-1.5"><Award className="w-4 h-4" /> الشهادات والبريد</TabsTrigger>
           <TabsTrigger value="settings" className="gap-1.5"><SettingsIcon className="w-4 h-4" /> الإعدادات</TabsTrigger>
+          <TabsTrigger value="categories" className="gap-1.5"><ListChecks className="w-4 h-4" /> الفئات</TabsTrigger>
+          <TabsTrigger value="articles" className="gap-1.5"><BookOpen className="w-4 h-4" /> المقالات</TabsTrigger>
+          <TabsTrigger value="about" className="gap-1.5"><Info className="w-4 h-4" /> من نحن</TabsTrigger>
+          <TabsTrigger value="news" className="gap-1.5"><Newspaper className="w-4 h-4" /> الأخبار</TabsTrigger>
         </TabsList>
         <TabsContent value="overview" className="mt-4"><OverviewTab /></TabsContent>
         <TabsContent value="courses" className="mt-4"><CoursesTab /></TabsContent>
         <TabsContent value="students" className="mt-4"><StudentsTab /></TabsContent>
         <TabsContent value="certs" className="mt-4"><CertsTab /></TabsContent>
         <TabsContent value="settings" className="mt-4"><SettingsTab /></TabsContent>
+        <TabsContent value="categories" className="mt-4"><CategoriesTab /></TabsContent>
+        <TabsContent value="articles" className="mt-4"><ArticlesTab /></TabsContent>
+        <TabsContent value="about" className="mt-4"><AboutTab /></TabsContent>
+        <TabsContent value="news" className="mt-4"><NewsTab /></TabsContent>
       </Tabs>
       <div className="mt-6 text-center"><Button variant="ghost" onClick={() => go("home")}>العودة إلى الرئيسية</Button></div>
     </div>
   );
 }
 
+// ============================================================================
+// OverviewTab — course-specific stats with dropdown + general stats grid
+// ============================================================================
 function OverviewTab() {
-  const { data, isLoading } = useQuery({ queryKey: ["admin-stats"], queryFn: () => api<{ stats: any }>("/api/admin/stats") });
+  const { data: coursesData } = useQuery({ queryKey: ["admin-courses"], queryFn: () => api<{ courses: any[] }>("/api/admin/courses") });
+  const [courseId, setCourseId] = useState<string>("_general");
+  const { data, isLoading } = useQuery({
+    queryKey: ["admin-stats", courseId],
+    queryFn: () => api<{ stats: any }>(courseId === "_general" ? "/api/admin/stats" : `/api/admin/courses/${courseId}/stats`),
+    enabled: !!coursesData,
+  });
   if (isLoading) return <Loader2 className="w-6 h-6 animate-spin mx-auto" />;
   const s = data?.stats;
-  return <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-    <Stat label="الطلاب" value={s?.students} icon={<Users className="w-5 h-5" />} />
-    <Stat label="المواد" value={s?.courses} icon={<BookOpen className="w-5 h-5" />} />
-    <Stat label="الدروس" value={s?.lessons} icon={<BookOpen className="w-5 h-5" />} />
-    <Stat label="متوسط الدرجات" value={`${s?.avgGrade ?? 0}%`} icon={<CheckCircle2 className="w-5 h-5" />} />
-    <Stat label="نسبة اجتياز الشامل" value={`${s?.passRate ?? 0}%`} icon={<Award className="w-5 h-5" />} />
-    <Stat label="الشهادات الصادرة" value={s?.certificates} icon={<Award className="w-5 h-5" />} />
-  </div>;
+  const courses = coursesData?.courses || [];
+  return (
+    <div className="space-y-4">
+      <Card className="border-border"><CardContent className="p-4 space-y-2">
+        <Label className="text-xs text-muted-foreground">عرض إحصائيات مادة محددة</Label>
+        <Select value={courseId} onValueChange={setCourseId}>
+          <SelectTrigger><SelectValue placeholder="إحصائيات عامة" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="_general">— إحصائيات عامة —</SelectItem>
+            {courses.map((c) => <SelectItem key={c.id} value={c.id}>{c.title}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </CardContent></Card>
+      {courseId !== "_general" && s ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <Stat label="الأبواب" value={s.chapters} icon={<BookOpen className="w-5 h-5" />} />
+          <Stat label="الدروس" value={s.lessons} icon={<BookOpen className="w-5 h-5" />} />
+          <Stat label="أسئلة الدروس" value={s.lessonQuestions} icon={<ListChecks className="w-5 h-5" />} />
+          <Stat label="أسئلة الشامل" value={s.compQuestions} icon={<ListChecks className="w-5 h-5" />} />
+          <Stat label="الطلاب المنخرطين" value={s.students} icon={<Users className="w-5 h-5" />} />
+          <Stat label="محاولات الدروس" value={s.lessonAttempts} icon={<CheckCircle2 className="w-5 h-5" />} />
+          <Stat label="محاولات الشامل" value={s.compAttempts} icon={<Award className="w-5 h-5" />} />
+          <Stat label="نسبة اجتياز الشامل" value={`${s.passRate ?? 0}%`} icon={<Award className="w-5 h-5" />} />
+          <Stat label="الشهادات الصادرة" value={s.certificates} icon={<Award className="w-5 h-5" />} />
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <Stat label="الطلاب" value={s?.students} icon={<Users className="w-5 h-5" />} />
+          <Stat label="المواد" value={s?.courses} icon={<BookOpen className="w-5 h-5" />} />
+          <Stat label="الدروس" value={s?.lessons} icon={<BookOpen className="w-5 h-5" />} />
+          <Stat label="متوسط الدرجات" value={`${s?.avgGrade ?? 0}%`} icon={<CheckCircle2 className="w-5 h-5" />} />
+          <Stat label="نسبة اجتياز الشامل" value={`${s?.passRate ?? 0}%`} icon={<Award className="w-5 h-5" />} />
+          <Stat label="الشهادات الصادرة" value={s?.certificates} icon={<Award className="w-5 h-5" />} />
+        </div>
+      )}
+    </div>
+  );
 }
 function Stat({ label, value, icon }: { label: string; value: any; icon: React.ReactNode }) { return <Card className="border-border"><CardContent className="p-4"><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">{label}</span><span className="text-accent">{icon}</span></div><div className="text-2xl font-bold text-primary mt-2">{value ?? "—"}</div></CardContent></Card>; }
 
+// ============================================================================
+// CoursesTab — رفع مادة جديدة (PDF) + إضافة يدوية + list of CourseRow cards
+// ============================================================================
 function CoursesTab() {
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["admin-courses"], queryFn: () => api<{ courses: any[] }>("/api/admin/courses") });
+  const { data: catsData } = useQuery({ queryKey: ["admin-categories"], queryFn: () => api<{ categories: any[] }>("/api/admin/categories") });
   const [mode, setMode] = useState<null | "upload" | "manual">(null);
 
   // Upload form (PDF + title + teacher + certificate template)
@@ -99,19 +235,10 @@ function CoursesTab() {
       const upRes = await fetch("/api/admin/courses/upload", { method: "POST", body: fd });
       const upData = await upRes.json();
       if (!upRes.ok) throw new Error(upData.error || "رفع فاشل");
-      // If a certificate template was provided, upload it too
-      if (certFile) {
-        const cfd = new FormData();
-        cfd.append("courseId", upData.courseId || "");
-        cfd.append("file", certFile);
-        // Note: the analyze endpoint creates the course; we need its id. The analyze
-        // returns the course, so we'll upload the template after analysis instead.
-      }
       setProgress("جارٍ تحليل الكتاب وتوليد المحتوى (قد يستغرق دقائق)...");
       const anRes = await fetch("/api/admin/courses/analyze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ filePath: upData.filePath, title: upData.title, teacher: upData.teacher, bookTitle: upData.bookTitle, subtitle: upData.subtitle, generate: true }) });
       const anData = await anRes.json();
       if (!anRes.ok) throw new Error(anData.error || "تحليل فاشل");
-      // Upload certificate template if provided
       if (certFile && anData.course?.id) {
         const cfd = new FormData();
         cfd.append("courseId", anData.course.id);
@@ -125,18 +252,16 @@ function CoursesTab() {
   });
 
   // Manual form
-  const [genForm, setGenForm] = useState<any>({ title: "", subtitle: "", bookTitle: "", bookAuthor: "", published: true, passThreshold: 50, lessonQuizCount: 20, lessonQuizTime: 20, compQuizCount: 40, compQuizTime: 40, serialPrefix: "MF", autoGenerate: true, chapters: [{ title: "", lessonTitle: "" }] });
+  const [genForm, setGenForm] = useState<any>({ title: "", subtitle: "", bookTitle: "", bookAuthor: "", published: true, passThreshold: 50, lessonQuizCount: 20, lessonQuizTime: 20, compQuizCount: 40, compQuizTime: 40, serialPrefix: "MF", categoryId: "", level: "BEGINNER", autoGenerate: true, chapters: [{ title: "", lessonTitle: "" }] });
   const [genCertFile, setGenCertFile] = useState<File | null>(null);
   const gen = useMutation({
     mutationFn: async () => {
-      const create = await api("/api/admin/courses", { method: "POST", body: JSON.stringify({ title: genForm.title, subtitle: genForm.subtitle, bookTitle: genForm.bookTitle, bookAuthor: genForm.bookAuthor, published: genForm.published, passThreshold: genForm.passThreshold, lessonQuizCount: genForm.lessonQuizCount, lessonQuizTime: genForm.lessonQuizTime, compQuizCount: genForm.compQuizCount, compQuizTime: genForm.compQuizTime, serialPrefix: genForm.serialPrefix }) });
+      const create = await api("/api/admin/courses", { method: "POST", body: JSON.stringify({ title: genForm.title, subtitle: genForm.subtitle, bookTitle: genForm.bookTitle, bookAuthor: genForm.bookAuthor, published: genForm.published, passThreshold: genForm.passThreshold, lessonQuizCount: genForm.lessonQuizCount, lessonQuizTime: genForm.lessonQuizTime, compQuizCount: genForm.compQuizCount, compQuizTime: genForm.compQuizTime, serialPrefix: genForm.serialPrefix, categoryId: genForm.categoryId || null, level: genForm.level }) });
       const courseId = (create as any).course.id;
-      // Upload certificate template if provided
       if (genCertFile) {
         const cfd = new FormData(); cfd.append("courseId", courseId); cfd.append("file", genCertFile);
         await fetch("/api/admin/courses/template", { method: "POST", body: cfd });
       }
-      // If manual mode: create chapters + empty lessons only (no AI generation)
       if (genForm.autoGenerate === false) {
         for (let i = 0; i < genForm.chapters.length; i++) {
           const ch = genForm.chapters[i];
@@ -144,14 +269,14 @@ function CoursesTab() {
         }
         return { ok: true, manual: true };
       }
-      // Auto mode: AI generates full content + questions
       return api("/api/admin/courses/generate", { method: "POST", body: JSON.stringify({ courseId, chapters: genForm.chapters }) });
     },
-    onSuccess: () => { toast.success("تم إنشاء المادة."); qc.invalidateQueries({ queryKey: ["admin-courses"] }); setMode(null); setGenForm({ title: "", subtitle: "", bookTitle: "", bookAuthor: "", published: true, passThreshold: 50, lessonQuizCount: 20, lessonQuizTime: 20, compQuizCount: 40, compQuizTime: 40, autoGenerate: true, chapters: [{ title: "", lessonTitle: "" }] }); setGenCertFile(null); },
+    onSuccess: () => { toast.success("تم إنشاء المادة."); qc.invalidateQueries({ queryKey: ["admin-courses"] }); setMode(null); setGenForm({ title: "", subtitle: "", bookTitle: "", bookAuthor: "", published: true, passThreshold: 50, lessonQuizCount: 20, lessonQuizTime: 20, compQuizCount: 40, compQuizTime: 40, serialPrefix: "MF", categoryId: "", level: "BEGINNER", autoGenerate: true, chapters: [{ title: "", lessonTitle: "" }] }); setGenCertFile(null); },
     onError: (e: Error) => toast.error(e.message),
   });
 
   if (isLoading) return <Loader2 className="w-6 h-6 animate-spin mx-auto" />;
+  const categories = catsData?.categories || [];
 
   return (
     <div className="space-y-4">
@@ -194,6 +319,25 @@ function CoursesTab() {
               <Field label="العنوان الفرعي / المدرس"><Input value={genForm.subtitle} onChange={(e) => setGenForm({ ...genForm, subtitle: e.target.value })} placeholder="مثال: المجلد الثاني" /></Field>
               <Field label="اسم الكتاب *"><Input value={genForm.bookTitle} onChange={(e) => setGenForm({ ...genForm, bookTitle: e.target.value })} /></Field>
               <Field label="المدرس/المؤلف"><Input value={genForm.bookAuthor} onChange={(e) => setGenForm({ ...genForm, bookAuthor: e.target.value })} placeholder="اسم الشيخ/المؤلف" /></Field>
+              <Field label="الفئة">
+                <Select value={genForm.categoryId || "_none"} onValueChange={(v) => setGenForm({ ...genForm, categoryId: v === "_none" ? "" : v })}>
+                  <SelectTrigger><SelectValue placeholder="بدون فئة" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="_none">— بدون فئة —</SelectItem>
+                    {categories.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field label="المستوى">
+                <Select value={genForm.level} onValueChange={(v) => setGenForm({ ...genForm, level: v })}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="BEGINNER">مبتدئ</SelectItem>
+                    <SelectItem value="INTERMEDIATE">متوسط</SelectItem>
+                    <SelectItem value="ADVANCED">متقدم</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
               <Field label="نسبة النجاح %"><Input type="number" value={genForm.passThreshold} onChange={(e) => setGenForm({ ...genForm, passThreshold: Number(e.target.value) })} dir="ltr" /></Field>
               <Field label="عدد أسئلة الدرس"><Input type="number" value={genForm.lessonQuizCount} onChange={(e) => setGenForm({ ...genForm, lessonQuizCount: Number(e.target.value) })} dir="ltr" /></Field>
               <Field label="مدة اختبار الدرس (د)"><Input type="number" value={genForm.lessonQuizTime} onChange={(e) => setGenForm({ ...genForm, lessonQuizTime: Number(e.target.value) })} dir="ltr" /></Field>
@@ -213,7 +357,7 @@ function CoursesTab() {
 
             <div className="space-y-2 pt-2 border-t border-border">
               <Label>الأبواب والدروس</Label>
-              {genForm.chapters.map((ch, i) => (
+              {genForm.chapters.map((ch: any, i: number) => (
                 <div key={i} className="grid sm:grid-cols-[1fr_1fr_auto] gap-2 items-end">
                   <Field label={`الباب ${i + 1}`}><Input value={ch.title} onChange={(e) => { const c = [...genForm.chapters]; c[i] = { ...c[i], title: e.target.value }; setGenForm({ ...genForm, chapters: c }); }} /></Field>
                   <Field label="عنوان الدرس"><Input value={ch.lessonTitle} onChange={(e) => { const c = [...genForm.chapters]; c[i] = { ...c[i], lessonTitle: e.target.value }; setGenForm({ ...genForm, chapters: c }); }} /></Field>
@@ -223,7 +367,6 @@ function CoursesTab() {
               <Button variant="outline" size="sm" onClick={() => setGenForm({ ...genForm, chapters: [...genForm.chapters, { title: "", lessonTitle: "" }] })}>+ إضافة باب</Button>
             </div>
 
-            {/* Mode toggle: auto-generate vs manual-empty */}
             <div className="space-y-2 pt-2 border-t border-border">
               <Label>طريقة إنشاء المحتوى</Label>
               <div className="grid sm:grid-cols-2 gap-2">
@@ -244,33 +387,35 @@ function CoursesTab() {
               <Button className="gap-2" onClick={() => gen.mutate()} disabled={gen.isPending || !genForm.title || !genForm.bookTitle || genForm.chapters.length === 0}>{gen.isPending ? <><Loader2 className="w-4 h-4 animate-spin" /> جارٍ التوليد...</> : <><Sparkles className="w-4 h-4" /> توليد المادة والمحتوى</>}</Button>
             )}
             {genForm.autoGenerate === false
-              ? <p className="text-xs text-muted-foreground">سيُنشئ المادة والأبواب والدروس بعناوينها فقط (بدون محتوى). بعد الإنشاء، اضغط «الأبواب والدروس» بجانب المادة لتحرير كل درس: العنوان، الأهداف، التمهيد، معاني المفردات، النص المراد شرحه، الشرح التفصيلي، الخلاصة، الخاتمة، ثم أضف الأسئلة.</p>
+              ? <p className="text-xs text-muted-foreground">سيُنشئ المادة والأبواب والدروس بعناوينها فقط (بدون محتوى). بعد الإنشاء، اضغط «الأبواب والدروس» بجانب المادة لتحرير كل درس: العنوان، الأهداف، التمهيد، معاني المفردات، النص المراد شرحه، الشرح التفصيلي، الخلاصة، الخاتمة، الروابط، ثم أضف الأسئلة.</p>
               : <p className="text-xs text-muted-foreground">سيُنشئ النظام المادة بكل الإعدادات المحددة، ويولّد الأبواب والدروس بشروحات تفصيلية، مع {genForm.lessonQuizCount} سؤالًا لكل درس و{genForm.compQuizCount} سؤالًا للامتحان الشامل آليًا.</p>
             }
           </CardContent>
         </Card>
       )}
 
-      {/* Existing courses list with editable certificate template */}
       <div className="space-y-3">
-        {data?.courses.map((c) => <CourseRow key={c.id} course={c} />)}
+        {data?.courses.map((c) => <CourseRow key={c.id} course={c} categories={categories} />)}
       </div>
     </div>
   );
 }
 
-function CourseRow({ course }: { course: any }) {
+// ============================================================================
+// CourseRow — edit / content / questions / cert / delete
+// ============================================================================
+function CourseRow({ course, categories }: { course: any; categories: any[] }) {
   const qc = useQueryClient();
-  const [tab, setTab] = useState<null | "edit" | "cert" | "content" | "delete">(null);
+  const [tab, setTab] = useState<null | "edit" | "cert" | "content" | "questions" | "delete">(null);
   const [certFile, setCertFile] = useState<File | null>(null);
-  const [editForm, setEditForm] = useState<any>({ title: course.title, subtitle: course.subtitle || "", bookTitle: course.bookTitle || "", bookAuthor: course.bookAuthor || "", published: course.published, passThreshold: course.passThreshold ?? 50, lessonQuizCount: course.lessonQuizCount ?? 20, lessonQuizTime: course.lessonQuizTime ?? 20, compQuizCount: course.compQuizCount ?? 40, compQuizTime: course.compQuizTime ?? 40, serialPrefix: course.serialPrefix || "MF" });
+  const [editForm, setEditForm] = useState<any>({ title: course.title, subtitle: course.subtitle || "", bookTitle: course.bookTitle || "", bookAuthor: course.bookAuthor || "", published: course.published, passThreshold: course.passThreshold ?? 50, lessonQuizCount: course.lessonQuizCount ?? 20, lessonQuizTime: course.lessonQuizTime ?? 20, compQuizCount: course.compQuizCount ?? 40, compQuizTime: course.compQuizTime ?? 40, serialPrefix: course.serialPrefix || "MF", categoryId: course.categoryId || "", level: course.level || "BEGINNER" });
   const uploadTpl = useMutation({
     mutationFn: async () => { if (!certFile) throw new Error("اختر صورة."); const fd = new FormData(); fd.append("courseId", course.id); fd.append("file", certFile); const res = await fetch("/api/admin/courses/template", { method: "POST", body: fd }); const d = await res.json(); if (!res.ok) throw new Error(d.error || "فشل الرفع."); return d; },
     onSuccess: () => { toast.success("تم تحديث صورة الشهادة."); qc.invalidateQueries({ queryKey: ["admin-courses"] }); setTab(null); setCertFile(null); },
     onError: (e: Error) => toast.error(e.message),
   });
   const saveEdit = useMutation({
-    mutationFn: () => api(`/api/admin/courses/${course.id}`, { method: "PATCH", body: JSON.stringify({ courseId: course.id, data: editForm }) }),
+    mutationFn: () => api(`/api/admin/courses/${course.id}`, { method: "PATCH", body: JSON.stringify({ courseId: course.id, data: { ...editForm, categoryId: editForm.categoryId || null } }) }),
     onSuccess: () => { toast.success("تم تحديث بيانات المادة."); qc.invalidateQueries({ queryKey: ["admin-courses"] }); setTab(null); },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -285,14 +430,16 @@ function CourseRow({ course }: { course: any }) {
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div className="min-w-0">
             <div className="font-bold text-primary">{course.title}</div>
-            <div className="text-xs text-muted-foreground">{course._count.chapters} أبواب • {course._count.questions} سؤال • {course._count.certificates} شهادة</div>
+            <div className="text-xs text-muted-foreground">{course._count.chapters} أبواب • {course._count.questions} سؤال • {course._count.certificates} شهادة{course.category ? ` • ${course.category.name}` : ""}</div>
             {course.bookAuthor && <div className="text-[11px] text-muted-foreground mt-0.5">المدرس: {course.bookAuthor}</div>}
           </div>
           <div className="flex items-center gap-2 shrink-0 flex-wrap">
             <Badge variant={course.published ? "default" : "outline"}>{course.published ? "منشورة" : "مسودة"}</Badge>
             <Button size="sm" variant="outline" onClick={() => setTab(tab === "edit" ? null : "edit")} className="gap-1"><SettingsIcon className="w-4 h-4" /> بيانات المادة</Button>
             <Button size="sm" variant="outline" onClick={() => setTab(tab === "content" ? null : "content")} className="gap-1"><BookOpen className="w-4 h-4" /> الأبواب والدروس</Button>
+            <Button size="sm" variant="outline" onClick={() => setTab(tab === "questions" ? null : "questions")} className="gap-1"><ListChecks className="w-4 h-4" /> الأسئلة</Button>
             <Button size="sm" variant="outline" onClick={() => setTab(tab === "cert" ? null : "cert")} className="gap-1"><Award className="w-4 h-4" /> الشهادة</Button>
+            <Button size="sm" variant="ghost" className="text-destructive" onClick={() => { if (confirm("تأكيد حذف هذه المادة وجميع أبوابها ودروسها وأسئلتها؟ لا يمكن التراجع.")) del.mutate(); }} disabled={del.isPending}><Trash2 className="w-4 h-4" /></Button>
           </div>
         </div>
         {tab === "edit" && (
@@ -302,6 +449,25 @@ function CourseRow({ course }: { course: any }) {
               <Field label="العنوان الفرعي"><Input value={editForm.subtitle} onChange={(e) => setEditForm({ ...editForm, subtitle: e.target.value })} /></Field>
               <Field label="اسم الكتاب"><Input value={editForm.bookTitle} onChange={(e) => setEditForm({ ...editForm, bookTitle: e.target.value })} /></Field>
               <Field label="المدرس/المؤلف"><Input value={editForm.bookAuthor} onChange={(e) => setEditForm({ ...editForm, bookAuthor: e.target.value })} /></Field>
+              <Field label="الفئة">
+                <Select value={editForm.categoryId || "_none"} onValueChange={(v) => setEditForm({ ...editForm, categoryId: v === "_none" ? "" : v })}>
+                  <SelectTrigger><SelectValue placeholder="بدون فئة" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="_none">— بدون فئة —</SelectItem>
+                    {categories.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field label="المستوى">
+                <Select value={editForm.level} onValueChange={(v) => setEditForm({ ...editForm, level: v })}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="BEGINNER">مبتدئ</SelectItem>
+                    <SelectItem value="INTERMEDIATE">متوسط</SelectItem>
+                    <SelectItem value="ADVANCED">متقدم</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
               <Field label="نسبة النجاح %"><Input type="number" value={editForm.passThreshold} onChange={(e) => setEditForm({ ...editForm, passThreshold: Number(e.target.value) })} dir="ltr" /></Field>
               <Field label="عدد أسئلة الدرس"><Input type="number" value={editForm.lessonQuizCount} onChange={(e) => setEditForm({ ...editForm, lessonQuizCount: Number(e.target.value) })} dir="ltr" /></Field>
               <Field label="مدة اختبار الدرس (د)"><Input type="number" value={editForm.lessonQuizTime} onChange={(e) => setEditForm({ ...editForm, lessonQuizTime: Number(e.target.value) })} dir="ltr" /></Field>
@@ -311,20 +477,19 @@ function CourseRow({ course }: { course: any }) {
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={editForm.published} onChange={(e) => setEditForm({ ...editForm, published: e.target.checked })} /> منشورة (مرئية للطلاب)</label>
             <div className="flex items-center gap-2 pt-2 border-t border-border">
               <Button size="sm" className="gap-1" onClick={() => saveEdit.mutate()} disabled={saveEdit.isPending}>{saveEdit.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />} حفظ التعديلات</Button>
-              <Button size="sm" variant="destructive" className="gap-1" onClick={() => { if (confirm("تأكيد حذف هذه المادة وجميع أبوابها ودروسها وأسئلتها؟ لا يمكن التراجع.")) del.mutate(); }} disabled={del.isPending}>{del.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <XCircle className="w-4 h-4" />} حذف المادة</Button>
             </div>
           </div>
         )}
         {tab === "content" && <ContentEditor courseId={course.id} />}
+        {tab === "questions" && <QuestionsEditor courseId={course.id} />}
         {tab === "cert" && (
           <div className="mt-3 pt-3 border-t border-border space-y-3">
-            {/* Certificate template image */}
             <Field label="صورة الشهادة الجديدة (JPG/PNG)"><Input type="file" accept="image/jpeg,image/png,image/jpg" onChange={(e) => setCertFile(e.target.files?.[0] || null)} /></Field>
             {certFile && <p className="text-xs text-muted-foreground">المحدد: {certFile.name}</p>}
+            {course.templatePath && <div className="rounded-lg overflow-hidden border border-border"><img src={course.templatePath} alt="الشهادة الحالية" className="w-full max-h-48 object-contain bg-muted/30" /></div>}
             <Button size="sm" className="gap-1" onClick={() => uploadTpl.mutate()} disabled={uploadTpl.isPending || !certFile}>{uploadTpl.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Award className="w-4 h-4" />} رفع صورة الشهادة</Button>
             <p className="text-xs text-muted-foreground">سيُستبدل قالب الشهادة لهذه المادة.</p>
 
-            {/* Serial prefix */}
             <div className="pt-2 border-t border-border space-y-2">
               <Field label="رمز التحقق للمادة (بادئة أرقام الشهادات)">
                 <Input value={editForm.serialPrefix} onChange={(e) => setEditForm({ ...editForm, serialPrefix: e.target.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4) })} dir="ltr" placeholder="مثال: MF للفقه المالكي، AQ للعقيدة، FQ للفقه" maxLength={4} />
@@ -339,6 +504,215 @@ function CourseRow({ course }: { course: any }) {
   );
 }
 
+// ============================================================================
+// QuestionsEditor — 2 sub-tabs: AutoCompTab + ManualQuestionsTab
+// ============================================================================
+function QuestionsEditor({ courseId }: { courseId: string }) {
+  const [sub, setSub] = useState<"auto" | "manual">("auto");
+  return (
+    <div className="mt-3 pt-3 border-t border-border">
+      <Tabs value={sub} onValueChange={(v) => setSub(v as any)}>
+        <TabsList className="mb-3">
+          <TabsTrigger value="auto" className="gap-1.5"><Wand2 className="w-4 h-4" /> أسئلة تلقائية للشامل</TabsTrigger>
+          <TabsTrigger value="manual" className="gap-1.5"><ListChecks className="w-4 h-4" /> إدخال أسئلة يدوي</TabsTrigger>
+        </TabsList>
+        <TabsContent value="auto"><AutoCompTab courseId={courseId} /></TabsContent>
+        <TabsContent value="manual"><ManualQuestionsTab courseId={courseId} /></TabsContent>
+      </Tabs>
+    </div>
+  );
+}
+
+function AutoCompTab({ courseId }: { courseId: string }) {
+  const qc = useQueryClient();
+  const gen = useMutation({
+    mutationFn: () => api(`/api/admin/courses/${courseId}/auto-comp`, { method: "POST" }),
+    onSuccess: (d: any) => { toast.success(`تم توليد ${d.count ?? ""} سؤال شامل.`); qc.invalidateQueries({ queryKey: ["admin-questions", courseId] }); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  return (
+    <Card className="border-border"><CardContent className="p-4 space-y-3">
+      <div className="flex items-start gap-3">
+        <div className="grid place-items-center w-10 h-10 rounded-lg bg-accent/15 text-accent shrink-0"><Wand2 className="w-5 h-5" /></div>
+        <div className="flex-1">
+          <div className="font-bold text-primary text-sm">توليد أسئلة شامل تلقائيًا</div>
+          <p className="text-xs text-muted-foreground mt-1">يطلب من الذكاء الاصطناعي توليد مجموعة جديدة من الأسئلة الشاملة (MCQ + TRUE_FALSE) مبنية على أبواب هذه المادة ودروسها، ويضيفها كأسئلة شامل معتمدة.</p>
+        </div>
+      </div>
+      <Button className="gap-2" onClick={() => gen.mutate()} disabled={gen.isPending}>
+        {gen.isPending ? <><Loader2 className="w-4 h-4 animate-spin" /> جارٍ التوليد (قد يستغرق دقائق)...</> : <><Sparkles className="w-4 h-4" /> توليد أسئلة الشامل</>}
+      </Button>
+    </CardContent></Card>
+  );
+}
+
+function ManualQuestionsTab({ courseId }: { courseId: string }) {
+  const qc = useQueryClient();
+  const { data, isLoading } = useQuery({ queryKey: ["admin-questions", courseId], queryFn: () => api<{ questions: any[] }>(`/api/admin/courses/${courseId}/questions`) });
+  const [editing, setEditing] = useState<any | null>(null);
+  const [showForm, setShowForm] = useState(false);
+  const del = useMutation({
+    mutationFn: (qid: string) => api(`/api/admin/questions/${qid}`, { method: "DELETE" }),
+    onSuccess: () => { toast.success("حُذف السؤال."); qc.invalidateQueries({ queryKey: ["admin-questions", courseId] }); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  if (isLoading) return <Loader2 className="w-5 h-5 animate-spin text-primary" />;
+  const list = data?.questions || [];
+  if (showForm || editing) {
+    return <QuestionForm courseId={courseId} existing={editing} onDone={() => { setShowForm(false); setEditing(null); }} />;
+  }
+  return (
+    <div className="space-y-3">
+      <Button size="sm" className="gap-1" onClick={() => setShowForm(true)}><Plus className="w-4 h-4" /> إضافة سؤال جديد</Button>
+      {list.length === 0 ? (
+        <p className="text-sm text-muted-foreground">لا توجد أسئلة. اضغط «إضافة سؤال جديد» للبدء، أو استخدم تبويب «توليد تلقائي».</p>
+      ) : (
+        <div className="space-y-2">
+          {list.map((q) => (
+            <div key={q.id} className="rounded-lg border border-border p-3 bg-muted/30">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap mb-1">
+                    <Badge variant="secondary" className="text-[10px]">{q.examType === "COMPREHENSIVE" ? "شامل" : "درس"}</Badge>
+                    <Badge variant="outline" className="text-[10px]">{q.type === "MCQ" ? "اختيار" : "صح/خطأ"}</Badge>
+                    {q.lesson?.title && <span className="text-[11px] text-muted-foreground">— {q.lesson.title}</span>}
+                  </div>
+                  <div className="text-sm text-foreground">{q.prompt}</div>
+                </div>
+                <div className="flex gap-1 shrink-0">
+                  <Button size="sm" variant="ghost" onClick={() => setEditing(q)}><Pencil className="w-4 h-4" /></Button>
+                  <Button size="sm" variant="ghost" className="text-destructive" onClick={() => { if (confirm("حذف السؤال؟")) del.mutate(q.id); }}><Trash2 className="w-4 h-4" /></Button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function QuestionForm({ courseId, existing, onDone }: { courseId: string; existing: any | null; onDone: () => void }) {
+  const qc = useQueryClient();
+  const { data: lessonsData } = useQuery({ queryKey: ["admin-lessons", courseId], queryFn: () => api<{ lessons: any[]; chapters: any[] }>(`/api/admin/lessons?courseId=${courseId}`) });
+  const [form, setForm] = useState<any>(() => existing ? {
+    examType: existing.examType || "LESSON",
+    type: existing.type || "MCQ",
+    lessonId: existing.lessonId || "",
+    prompt: existing.prompt || "",
+    options: (() => { try { return JSON.parse(existing.options || "[]"); } catch { return []; } })(),
+    correctAnswer: existing.correctAnswer || "",
+    explanation: existing.explanation || "",
+    reference: existing.reference || "",
+  } : {
+    examType: "LESSON", type: "MCQ", lessonId: "", prompt: "", options: ["", "", "", ""], correctAnswer: "", explanation: "", reference: "",
+  });
+  const set = (k: string, v: any) => setForm((p: any) => ({ ...p, [k]: v }));
+  // When type changes to TRUE_FALSE, reset options to ["صحيح","خطأ"]
+  const changeType = (t: string) => {
+    if (t === "TRUE_FALSE") setForm((p: any) => ({ ...p, type: t, options: ["صحيح", "خطأ"], correctAnswer: "صحيح" }));
+    else setForm((p: any) => ({ ...p, type: t, options: p.options.length === 2 && p.options[0] === "صحيح" ? ["", "", "", ""] : p.options, correctAnswer: p.correctAnswer === "صحيح" || p.correctAnswer === "خطأ" ? "" : p.correctAnswer }));
+  };
+  // When examType changes to COMPREHENSIVE, lessonId must be null
+  const changeExam = (e: string) => setForm((p: any) => ({ ...p, examType: e, lessonId: e === "COMPREHENSIVE" ? "" : p.lessonId }));
+  const save = useMutation({
+    mutationFn: async () => {
+      if (!form.prompt.trim()) throw new Error("أدخل نص السؤال.");
+      if (form.type === "MCQ" && form.options.filter((o: string) => o.trim()).length < 2) throw new Error("أضف خيارين على الأقل.");
+      if (!form.correctAnswer) throw new Error("حدد الإجابة الصحيحة.");
+      const body = {
+        courseId,
+        examType: form.examType,
+        type: form.type,
+        lessonId: form.examType === "LESSON" ? (form.lessonId || null) : null,
+        prompt: form.prompt,
+        options: form.type === "TRUE_FALSE" ? ["صحيح", "خطأ"] : form.options.filter((o: string) => o.trim()),
+        correctAnswer: form.correctAnswer,
+        explanation: form.explanation || null,
+        reference: form.reference || null,
+      };
+      if (existing) return api(`/api/admin/questions/${existing.id}`, { method: "PATCH", body: JSON.stringify({ question: body }) });
+      return api(`/api/admin/courses/${courseId}/questions`, { method: "POST", body: JSON.stringify({ question: body }) });
+    },
+    onSuccess: () => { toast.success(existing ? "تم تحديث السؤال." : "تمت إضافة السؤال."); qc.invalidateQueries({ queryKey: ["admin-questions", courseId] }); onDone(); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const lessons = lessonsData?.lessons || [];
+  return (
+    <Card className="border-primary/30"><CardContent className="p-4 space-y-3">
+      <div className="flex items-center justify-between">
+        <div className="font-bold text-primary text-sm">{existing ? "تعديل السؤال" : "سؤال جديد"}</div>
+        <Button size="sm" variant="ghost" onClick={onDone}>إلغاء</Button>
+      </div>
+      <div className="grid sm:grid-cols-2 gap-3">
+        <Field label="نوع الاختبار">
+          <Select value={form.examType} onValueChange={changeExam}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="LESSON">سؤال درس</SelectItem>
+              <SelectItem value="COMPREHENSIVE">سؤال شامل</SelectItem>
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field label="نوع السؤال">
+          <Select value={form.type} onValueChange={changeType}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="MCQ">اختيار من متعدد</SelectItem>
+              <SelectItem value="TRUE_FALSE">صح / خطأ</SelectItem>
+            </SelectContent>
+          </Select>
+        </Field>
+        {form.examType === "LESSON" && (
+          <Field label="الدرس المرتبط">
+            <Select value={form.lessonId || "_none"} onValueChange={(v) => set("lessonId", v === "_none" ? "" : v)}>
+              <SelectTrigger><SelectValue placeholder="— عام —" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="_none">— عام (بدون درس محدد) —</SelectItem>
+                {lessons.map((l) => <SelectItem key={l.id} value={l.id}>{l.title}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
+      </div>
+      <Field label="نص السؤال"><Textarea rows={3} value={form.prompt} onChange={(e) => set("prompt", e.target.value)} /></Field>
+      {form.type === "MCQ" ? (
+        <div className="space-y-1.5">
+          <Label className="text-xs text-muted-foreground">الخيارات (اضغط الدائرة لتحديد الإجابة الصحيحة)</Label>
+          {form.options.map((opt: string, i: number) => (
+            <div key={i} className="flex items-center gap-2">
+              <button type="button" onClick={() => set("correctAnswer", opt)} className={`shrink-0 w-5 h-5 rounded-full border-2 transition-colors ${form.correctAnswer === opt && opt ? "border-primary bg-primary" : "border-muted-foreground/40"}`} />
+              <Input value={opt} onChange={(e) => { const a = [...form.options]; a[i] = e.target.value; set("options", a); if (form.correctAnswer === opt) set("correctAnswer", e.target.value); }} className="text-sm" placeholder={`الخيار ${i + 1}`} />
+              {form.options.length > 2 && <Button size="sm" variant="ghost" className="text-destructive shrink-0" onClick={() => { const a = form.options.filter((_: any, j: number) => j !== i); set("options", a); }}><XCircle className="w-4 h-4" /></Button>}
+            </div>
+          ))}
+          <Button size="sm" variant="outline" onClick={() => set("options", [...form.options, ""])}><Plus className="w-4 h-4" /> إضافة خيار</Button>
+        </div>
+      ) : (
+        <div className="space-y-1.5">
+          <Label className="text-xs text-muted-foreground">الإجابة الصحيحة</Label>
+          <div className="flex gap-2">
+            {["صحيح", "خطأ"].map((o) => (
+              <button key={o} type="button" onClick={() => set("correctAnswer", o)} className={`flex items-center gap-2 px-4 py-2 rounded-lg border-2 transition-colors ${form.correctAnswer === o ? "border-primary bg-primary/5 text-primary font-bold" : "border-border"}`}>
+                <span className={`w-4 h-4 rounded-full border-2 ${form.correctAnswer === o ? "border-primary bg-primary" : "border-muted-foreground/40"}`} /> {o}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <Field label="الشرح (يظهر بعد التصحيح)"><Textarea rows={2} value={form.explanation} onChange={(e) => set("explanation", e.target.value)} /></Field>
+      <Field label="المرجع"><Input value={form.reference} onChange={(e) => set("reference", e.target.value)} placeholder="مثال: الباب الأول — الكتاب" /></Field>
+      <div className="flex gap-2 pt-2 border-t border-border">
+        <Button size="sm" className="gap-1" onClick={() => save.mutate()} disabled={save.isPending}>{save.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />} {existing ? "حفظ التعديل" : "إضافة السؤال"}</Button>
+        <Button size="sm" variant="ghost" onClick={onDone}>إلغاء</Button>
+      </div>
+    </CardContent></Card>
+  );
+}
+
+// ============================================================================
+// ContentEditor — chapters + lessons; LessonEditor with links section
+// ============================================================================
 function ContentEditor({ courseId }: { courseId: string }) {
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["admin-lessons", courseId], queryFn: () => api<{ lessons: any[]; chapters: any[] }>(`/api/admin/lessons?courseId=${courseId}`) });
@@ -387,16 +761,15 @@ function LessonEditor({ lessonId, courseId, onDone }: { lessonId: string; course
       summary: l.summary,
       conclusion: l.conclusion || "",
       reference: l.reference || "",
+      links: (() => { try { return JSON.parse(l.links || "[]"); } catch { return []; } })(),
     });
     return null;
   }
   const set = (k: string, v: any) => setForm((p: any) => ({ ...p, [k]: v }));
   return (
     <div className="mt-2 p-3 rounded-lg border border-primary/30 bg-background space-y-3 max-h-[60vh] overflow-y-auto custom-scroll">
-      {/* العنوان */}
       <Field label="عنوان الدرس"><Input value={form.title} onChange={(e) => set("title", e.target.value)} /></Field>
 
-      {/* الأهداف التعليمية */}
       <div className="space-y-1.5">
         <Label className="text-xs text-muted-foreground">الأهداف التعليمية</Label>
         {form.objectives.map((obj: string, i: number) => (
@@ -408,10 +781,8 @@ function LessonEditor({ lessonId, courseId, onDone }: { lessonId: string; course
         <Button size="sm" variant="outline" onClick={() => set("objectives", [...form.objectives, ""])}>+ إضافة هدف</Button>
       </div>
 
-      {/* التمهيد */}
       <Field label="التمهيد"><Textarea rows={3} value={form.intro} onChange={(e) => set("intro", e.target.value)} /></Field>
 
-      {/* معاني المفردات */}
       <div className="space-y-1.5">
         <Label className="text-xs text-muted-foreground">معاني المفردات</Label>
         {form.terms.map((t: any, i: number) => (
@@ -424,22 +795,29 @@ function LessonEditor({ lessonId, courseId, onDone }: { lessonId: string; course
         <Button size="sm" variant="outline" onClick={() => set("terms", [...form.terms, { term: "", definition: "" }])}>+ إضافة مفردة</Button>
       </div>
 
-      {/* النص المراد شرحه */}
       <Field label="النص المراد شرحه (إن وجد)"><Textarea rows={4} value={form.sourceText} onChange={(e) => set("sourceText", e.target.value)} placeholder="النص الأصلي من الكتاب إن وُجد" /></Field>
 
-      {/* الشرح التفصيلي */}
       <Field label="الشرح التفصيلي (Markdown)"><Textarea rows={12} value={form.content} onChange={(e) => set("content", e.target.value)} className="font-mono text-xs" dir="rtl" /></Field>
 
-      {/* الخلاصة */}
       <Field label="الخلاصة (Markdown)"><Textarea rows={4} value={form.summary} onChange={(e) => set("summary", e.target.value)} /></Field>
 
-      {/* الخاتمة */}
       <Field label="الخاتمة"><Textarea rows={3} value={form.conclusion} onChange={(e) => set("conclusion", e.target.value)} /></Field>
 
-      {/* المرجع */}
       <Field label="المرجع"><Input value={form.reference} onChange={(e) => set("reference", e.target.value)} /></Field>
 
-      {/* Actions */}
+      {/* Links section: {title, url} pairs */}
+      <div className="space-y-1.5 pt-2 border-t border-border">
+        <Label className="text-xs text-muted-foreground">روابط ذات صلة</Label>
+        {form.links.map((ln: any, i: number) => (
+          <div key={i} className="grid sm:grid-cols-[1fr_2fr_auto] gap-2 items-end">
+            <Field label="العنوان"><Input value={ln.title || ""} onChange={(e) => { const a = [...form.links]; a[i] = { ...a[i], title: e.target.value }; set("links", a); }} className="text-sm" placeholder="مثال: نص الكتاب" /></Field>
+            <Field label="الرابط"><Input value={ln.url || ""} onChange={(e) => { const a = [...form.links]; a[i] = { ...a[i], url: e.target.value }; set("links", a); }} className="text-sm" dir="ltr" placeholder="https://..." /></Field>
+            <Button size="sm" variant="ghost" className="text-destructive" onClick={() => set("links", form.links.filter((_: any, j: number) => j !== i))}><XCircle className="w-4 h-4" /></Button>
+          </div>
+        ))}
+        <Button size="sm" variant="outline" onClick={() => set("links", [...form.links, { title: "", url: "" }])}><Plus className="w-4 h-4" /> إضافة رابط</Button>
+      </div>
+
       <div className="flex gap-2 pt-2 border-t border-border sticky bottom-0 bg-background">
         <Button size="sm" className="gap-1" onClick={() => save.mutate()} disabled={save.isPending}>{save.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />} حفظ</Button>
         <Button size="sm" variant="ghost" onClick={onDone}>إلغاء</Button>
@@ -448,8 +826,12 @@ function LessonEditor({ lessonId, courseId, onDone }: { lessonId: string; course
     </div>
   );
 }
+
 function Field({ label, children }: { label: string; children: React.ReactNode }) { return <div className="space-y-1.5"><Label className="text-xs text-muted-foreground">{label}</Label>{children}</div>; }
 
+// ============================================================================
+// StudentsTab — table of students
+// ============================================================================
 function StudentsTab() {
   const { data, isLoading } = useQuery({ queryKey: ["admin-students"], queryFn: () => api<{ students: any[] }>("/api/admin/students") });
   if (isLoading) return <Loader2 className="w-6 h-6 animate-spin mx-auto" />;
@@ -460,6 +842,9 @@ function StudentsTab() {
   )}</CardContent></Card>;
 }
 
+// ============================================================================
+// CertsTab — certificates list with download/regenerate/resend
+// ============================================================================
 function CertsTab() {
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["admin-certs"], queryFn: () => api<{ certificates: any[] }>("/api/admin/certificates") });
@@ -482,6 +867,9 @@ function CertsTab() {
   );})}</div>;
 }
 
+// ============================================================================
+// SettingsTab + SettingsForm
+// ============================================================================
 function SettingsTab() {
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["admin-settings"], queryFn: () => api<{ settings: any }>("/api/admin/settings") });
@@ -516,10 +904,333 @@ function SettingsForm({ initial, onSave, saving }: { initial: any; onSave: (b: a
             <Field label={`كلمة المرور${f.smtpPassSet ? " (محفوظة)" : ""}`}><Input type="password" value={f.smtpPass} onChange={(e) => set("smtpPass", e.target.value)} dir="ltr" /></Field>
           </div>
           <Separator />
+          <Field label="بريد الإدارة (لاستقبال رمز استعادة كلمة المرور)"><Input type="email" value={f.adminEmail || ""} onChange={(e) => set("adminEmail", e.target.value)} dir="ltr" placeholder="admin@academy.edu" /></Field>
           <Field label="تغيير كلمة مرور الإدارة (اختياري)"><Input type="password" value={f.adminPassword} onChange={(e) => set("adminPassword", e.target.value)} dir="ltr" /></Field>
         </CardContent>
       </Card>
       <div className="flex justify-end"><Button onClick={submit} disabled={saving} className="gap-2">{saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />} حفظ</Button></div>
     </div>
+  );
+}
+
+// ============================================================================
+// CategoriesTab — add/delete categories
+// ============================================================================
+function CategoriesTab() {
+  const qc = useQueryClient();
+  const { data, isLoading } = useQuery({ queryKey: ["admin-categories"], queryFn: () => api<{ categories: any[] }>("/api/admin/categories") });
+  const [name, setName] = useState("");
+  const add = useMutation({
+    mutationFn: () => api("/api/admin/categories", { method: "POST", body: JSON.stringify({ name }) }),
+    onSuccess: () => { toast.success("أُضيفت الفئة."); qc.invalidateQueries({ queryKey: ["admin-categories"] }); setName(""); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const del = useMutation({
+    mutationFn: (id: string) => api(`/api/admin/categories/${id}`, { method: "DELETE" }),
+    onSuccess: () => { toast.success("حُذفت الفئة."); qc.invalidateQueries({ queryKey: ["admin-categories"] }); qc.invalidateQueries({ queryKey: ["admin-courses"] }); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  if (isLoading) return <Loader2 className="w-6 h-6 animate-spin mx-auto" />;
+  const list = data?.categories || [];
+  return (
+    <div className="space-y-4">
+      <Card className="border-border"><CardContent className="p-4 flex gap-2 flex-wrap">
+        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="اسم الفئة الجديدة" className="flex-1 min-w-[200px]" />
+        <Button className="gap-1" onClick={() => add.mutate()} disabled={!name.trim() || add.isPending}><Plus className="w-4 h-4" /> إضافة</Button>
+      </CardContent></Card>
+      {list.length === 0 ? (
+        <Card className="border-border"><CardContent className="p-6 text-center text-muted-foreground">لا توجد فئات بعد.</CardContent></Card>
+      ) : (
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {list.map((c) => (
+            <Card key={c.id} className="border-border"><CardContent className="p-4 flex items-center justify-between">
+              <div>
+                <div className="font-bold text-primary">{c.name}</div>
+                <div className="text-xs text-muted-foreground">{c._count?.courses ?? 0} مادة</div>
+              </div>
+              <Button size="sm" variant="ghost" className="text-destructive" onClick={() => { if (confirm(`حذف فئة «${c.name}»؟ لن تُحذف المواد المرتبطة بها.`)) del.mutate(c.id); }}><Trash2 className="w-4 h-4" /></Button>
+            </CardContent></Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// ArticlesTab — list with accept/reject + reject reason + add category
+// ============================================================================
+function ArticlesTab() {
+  const qc = useQueryClient();
+  const { data, isLoading } = useQuery({ queryKey: ["admin-articles"], queryFn: () => api<{ articles: any[] }>("/api/admin/articles") });
+  const { data: catsData } = useQuery({ queryKey: ["admin-categories"], queryFn: () => api<{ categories: any[] }>("/api/admin/categories") });
+  const [rejecting, setRejecting] = useState<string | null>(null);
+  const [reason, setReason] = useState("");
+  const review = useMutation({
+    mutationFn: (v: { articleId: string; status: string; rejectReason?: string }) => api("/api/admin/articles", { method: "PATCH", body: JSON.stringify(v) }),
+    onSuccess: () => { toast.success("تم تحديث حالة المقال."); qc.invalidateQueries({ queryKey: ["admin-articles"] }); setRejecting(null); setReason(""); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const setCat = useMutation({
+    mutationFn: (v: { articleId: string; categoryId: string | null }) => api("/api/admin/articles", { method: "PATCH", body: JSON.stringify({ ...v, status: "PENDING" }) }).then(async () => {
+      // Re-mark current status so changing category doesn't accidentally accept
+      const cur = (data?.articles || []).find((x) => x.id === v.articleId);
+      if (cur && cur.status !== "PENDING") await api("/api/admin/articles", { method: "PATCH", body: JSON.stringify({ articleId: v.articleId, status: cur.status }) });
+    }),
+    onSuccess: () => { toast.success("تم تحديث فئة المقال."); qc.invalidateQueries({ queryKey: ["admin-articles"] }); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  if (isLoading) return <Loader2 className="w-6 h-6 animate-spin mx-auto" />;
+  const list = data?.articles || [];
+  const categories = catsData?.categories || [];
+  return (
+    <div className="space-y-3">
+      {list.length === 0 ? (
+        <Card className="border-border"><CardContent className="p-6 text-center text-muted-foreground">لا توجد مقالات مُقدَّمة.</CardContent></Card>
+      ) : list.map((a) => (
+        <Card key={a.id} className="border-border"><CardContent className="p-4 space-y-2">
+          <div className="flex items-start justify-between gap-2 flex-wrap">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <div className="font-bold text-primary">{a.title}</div>
+                <Badge variant={a.status === "ACCEPTED" ? "default" : a.status === "REJECTED" ? "destructive" : "outline"} className="text-[10px]">{a.status === "ACCEPTED" ? "مقبول" : a.status === "REJECTED" ? "مرفوض" : "بانتظار"}</Badge>
+                {a.category && <Badge variant="secondary" className="text-[10px]">{a.category.name}</Badge>}
+              </div>
+              <div className="text-xs text-muted-foreground mt-1">{a.authorName} • <span dir="ltr">{a.email}</span>{a.country ? ` • ${a.country}` : ""}</div>
+              <div className="text-xs text-muted-foreground">تاريخ التقديم: {new Date(a.submittedAt).toLocaleDateString("ar-EG")}</div>
+            </div>
+          </div>
+          <div className="text-sm text-foreground line-clamp-3 whitespace-pre-wrap">{a.content}</div>
+          {a.sources && <div className="text-xs text-muted-foreground">المصادر: {a.sources}</div>}
+          {a.status === "REJECTED" && a.rejectReason && <div className="text-xs text-destructive">سبب الرفض: {a.rejectReason}</div>}
+          {a.status !== "ACCEPTED" && a.status !== "REJECTED" && (
+            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border">
+              <Field label="الفئة">
+                <Select value={a.categoryId || "_none"} onValueChange={(v) => setCat.mutate({ articleId: a.id, categoryId: v === "_none" ? null : v })}>
+                  <SelectTrigger className="w-[180px]"><SelectValue placeholder="أضف فئة" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="_none">— بدون فئة —</SelectItem>
+                    {categories.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Button size="sm" variant="outline" className="gap-1" onClick={() => review.mutate({ articleId: a.id, status: "ACCEPTED" })} disabled={review.isPending}><CheckCircle2 className="w-4 h-4" /> قبول</Button>
+              <Button size="sm" variant="outline" className="gap-1 text-destructive" onClick={() => setRejecting(rejecting === a.id ? null : a.id)}><XCircle className="w-4 h-4" /> رفض</Button>
+            </div>
+          )}
+          {rejecting === a.id && (
+            <div className="pt-2 border-t border-border space-y-2">
+              <Field label="سبب الرفض"><Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="سيُعرض للطالب" /></Field>
+              <Button size="sm" variant="destructive" onClick={() => review.mutate({ articleId: a.id, status: "REJECTED", rejectReason: reason || "لا يوجد" })} disabled={review.isPending}>تأكيد الرفض</Button>
+            </div>
+          )}
+        </CardContent></Card>
+      ))}
+    </div>
+  );
+}
+
+// ============================================================================
+// AboutTab — edit title + Markdown content + image upload (multi with delete)
+// ============================================================================
+function AboutTab() {
+  const qc = useQueryClient();
+  const { data, isLoading } = useQuery({ queryKey: ["admin-about"], queryFn: () => api<{ about: any }>("/api/admin/about") });
+  const [title, setTitle] = useState("");
+  const [content, setContent] = useState("");
+  const [images, setImages] = useState<string[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const save = useMutation({
+    mutationFn: () => api("/api/admin/about", { method: "PUT", body: JSON.stringify({ title, content, images }) }),
+    onSuccess: () => { toast.success("تم حفظ صفحة «من نحن»."); qc.invalidateQueries({ queryKey: ["admin-about"] }); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const delImage = useMutation({
+    mutationFn: (p: string) => api(`/api/admin/about?path=${encodeURIComponent(p)}`, { method: "DELETE" }),
+    onSuccess: (d: any) => { toast.success("حُذفت الصورة."); setImages(d.images || []); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const onUpload = async (file: File) => {
+    setUploading(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("dir", "about");
+      const res = await fetch("/api/admin/upload-image", { method: "POST", body: fd });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || "فشل الرفع.");
+      setImages((p) => [...p, d.path]);
+    } catch (e: any) { toast.error(e.message); } finally { setUploading(false); }
+  };
+  if (isLoading) return <Loader2 className="w-6 h-6 animate-spin mx-auto" />;
+  if (!loaded && data) { setTitle(data.about.title || ""); setContent(data.about.content || ""); setImages(data.about.images || []); setLoaded(true); }
+  return (
+    <div className="space-y-4">
+      <Card className="border-border"><CardHeader className="pb-2"><CardTitle className="text-base text-primary">صفحة «من نحن»</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          <Field label="عنوان الصفحة"><Input value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
+          <Field label="المحتوى (Markdown)"><Textarea rows={12} value={content} onChange={(e) => setContent(e.target.value)} className="font-mono text-xs" dir="rtl" /></Field>
+          <div className="space-y-1.5">
+            <Label className="text-xs text-muted-foreground">الصور</Label>
+            <Input type="file" accept="image/jpeg,image/png,image/webp,image/jpg" onChange={(e) => { const f = e.target.files?.[0]; if (f) onUpload(f); e.target.value = ""; }} disabled={uploading} />
+            {uploading && <div className="text-xs text-primary flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" /> جارٍ الرفع...</div>}
+            {images.length > 0 && (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-2">
+                {images.map((p) => (
+                  <div key={p} className="relative group rounded-lg overflow-hidden border border-border">
+                    <img src={p} alt="" className="w-full h-24 object-cover" />
+                    <button onClick={() => delImage.mutate(p)} className="absolute top-1 left-1 bg-background/80 hover:bg-destructive hover:text-destructive-foreground rounded p-1 transition-colors"><XCircle className="w-4 h-4" /></button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          <Button className="gap-2" onClick={() => save.mutate()} disabled={save.isPending}>{save.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />} حفظ</Button>
+        </CardContent>
+      </Card>
+      {content && (
+        <Card className="border-border"><CardHeader className="pb-2"><CardTitle className="text-base text-primary">معاينة</CardTitle></CardHeader><CardContent className="prose-fiqh max-w-none"><h2>{title || "من نحن"}</h2><ReactMarkdown>{content}</ReactMarkdown></CardContent></Card>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// NewsTab + NewsForm with formatEventPreview helper
+// ============================================================================
+function NewsTab() {
+  const qc = useQueryClient();
+  const { data, isLoading } = useQuery({ queryKey: ["admin-news"], queryFn: () => api<{ news: any[] }>("/api/admin/news") });
+  const [showForm, setShowForm] = useState(false);
+  const del = useMutation({
+    mutationFn: (id: string) => api(`/api/admin/news/${id}`, { method: "DELETE" }),
+    onSuccess: () => { toast.success("حُذف الخبر."); qc.invalidateQueries({ queryKey: ["admin-news"] }); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  if (isLoading) return <Loader2 className="w-6 h-6 animate-spin mx-auto" />;
+  const list = data?.news || [];
+  if (showForm) return <NewsForm onDone={() => setShowForm(false)} />;
+  return (
+    <div className="space-y-4">
+      <Button className="gap-2" onClick={() => setShowForm(true)}><Plus className="w-4 h-4" /> خبر جديد</Button>
+      {list.length === 0 ? (
+        <Card className="border-border"><CardContent className="p-6 text-center text-muted-foreground">لا توجد أخبار.</CardContent></Card>
+      ) : list.map((n) => (
+        <Card key={n.id} className="border-border"><CardContent className="p-4 space-y-2">
+          <div className="flex items-start justify-between gap-2 flex-wrap">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                {n.pinned && <Badge className="gap-1 text-[10px]"><Pin className="w-3 h-3" /> مثبّت</Badge>}
+                <Badge variant={n.published ? "default" : "outline"} className="text-[10px]">{n.published ? "منشور" : "مسودة"}</Badge>
+                <div className="font-bold text-primary">{n.title}</div>
+              </div>
+              {n.excerpt && <div className="text-sm text-muted-foreground mt-1">{n.excerpt}</div>}
+              {n.eventDate && <div className="text-xs text-accent mt-1 flex items-center gap-1"><Calendar className="w-3.5 h-3.5" /> {formatEventPreview(n.eventDate, n.eventTime, n.eventLocation)}</div>}
+              <div className="text-xs text-muted-foreground mt-1">نُشر: {new Date(n.publishedAt).toLocaleDateString("ar-EG")}</div>
+            </div>
+            <div className="flex gap-1 shrink-0">
+              <Button size="sm" variant="ghost" className="text-destructive" onClick={() => { if (confirm("حذف الخبر؟")) del.mutate(n.id); }}><Trash2 className="w-4 h-4" /></Button>
+            </div>
+          </div>
+          {n.images?.length > 0 && (
+            <div className="grid grid-cols-3 gap-1 mt-1">
+              {n.images.map((p: string, i: number) => <img key={i} src={p} alt="" className="w-full h-16 object-cover rounded" />)}
+            </div>
+          )}
+        </CardContent></Card>
+      ))}
+    </div>
+  );
+}
+
+function formatEventPreview(dateStr?: string | null, timeStr?: string | null, location?: string | null): string {
+  if (!dateStr) return "";
+  try {
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return "";
+    const dayName = d.toLocaleDateString("ar-EG", { weekday: "long" });
+    const dayNum = d.toLocaleDateString("ar-EG", { day: "numeric" });
+    const monthName = d.toLocaleDateString("ar-EG", { month: "long" });
+    const year = d.toLocaleDateString("ar-EG", { year: "numeric" });
+    const parts: string[] = [`${dayName}، ${dayNum} ${monthName} ${year}`];
+    if (timeStr) parts.push(`الساعة ${timeStr}`);
+    if (location) parts.push(`— ${location}`);
+    return parts.join(" ");
+  } catch { return ""; }
+}
+
+function NewsForm({ onDone }: { onDone: () => void }) {
+  const qc = useQueryClient();
+  const [f, setF] = useState<any>({
+    title: "", excerpt: "", content: "",
+    eventDate: "", eventTime: "", eventLocation: "",
+    images: [], published: true, pinned: false,
+  });
+  const [uploading, setUploading] = useState(false);
+  const set = (k: string, v: any) => setF((p: any) => ({ ...p, [k]: v }));
+  const create = useMutation({
+    mutationFn: () => api("/api/admin/news", { method: "POST", body: JSON.stringify(f) }),
+    onSuccess: () => { toast.success("أُضيف الخبر."); qc.invalidateQueries({ queryKey: ["admin-news"] }); onDone(); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const onUpload = async (file: File) => {
+    setUploading(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("dir", "news");
+      const res = await fetch("/api/admin/upload-image", { method: "POST", body: fd });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || "فشل الرفع.");
+      set("images", [...f.images, d.path]);
+    } catch (e: any) { toast.error(e.message); } finally { setUploading(false); }
+  };
+  const preview = formatEventPreview(f.eventDate || null, f.eventTime || null, f.eventLocation || null);
+  return (
+    <Card className="border-border"><CardHeader><CardTitle className="text-base text-primary">خبر جديد</CardTitle></CardHeader>
+      <CardContent className="space-y-3">
+        <Field label="عنوان الخبر *"><Input value={f.title} onChange={(e) => set("title", e.target.value)} /></Field>
+        <Field label="مقتطف مختصر"><Textarea rows={2} value={f.excerpt} onChange={(e) => set("excerpt", e.target.value)} /></Field>
+        <Field label="المحتوى (Markdown)"><Textarea rows={8} value={f.content} onChange={(e) => set("content", e.target.value)} className="font-mono text-xs" dir="rtl" /></Field>
+
+        <Separator />
+        <div className="text-sm font-semibold text-primary">تفاصيل الحدث (اختياري)</div>
+        <div className="grid sm:grid-cols-3 gap-3">
+          <Field label="تاريخ الحدث"><Input type="date" value={f.eventDate} onChange={(e) => set("eventDate", e.target.value)} dir="ltr" /></Field>
+          <Field label="وقت الحدث"><Input type="time" value={f.eventTime} onChange={(e) => set("eventTime", e.target.value)} dir="ltr" /></Field>
+          <Field label="الموقع"><Input value={f.eventLocation} onChange={(e) => set("eventLocation", e.target.value)} placeholder="مثال: القاعة الكبرى" /></Field>
+        </div>
+        {preview && <div className="text-xs text-accent flex items-center gap-1.5 bg-accent/10 border border-accent/30 rounded-lg px-3 py-2"><Calendar className="w-4 h-4" /> {preview}</div>}
+
+        <Separator />
+        <div className="space-y-1.5">
+          <Label className="text-xs text-muted-foreground">صور</Label>
+          <Input type="file" accept="image/jpeg,image/png,image/webp,image/jpg" onChange={(e) => { const file = e.target.files?.[0]; if (file) onUpload(file); e.target.value = ""; }} disabled={uploading} />
+          {uploading && <div className="text-xs text-primary flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" /> جارٍ الرفع...</div>}
+          {f.images.length > 0 && (
+            <div className="grid grid-cols-3 gap-2 mt-2">
+              {f.images.map((p: string, i: number) => (
+                <div key={i} className="relative rounded-lg overflow-hidden border border-border">
+                  <img src={p} alt="" className="w-full h-20 object-cover" />
+                  <button type="button" onClick={() => set("images", f.images.filter((_: any, j: number) => j !== i))} className="absolute top-1 left-1 bg-background/80 hover:bg-destructive hover:text-destructive-foreground rounded p-1"><XCircle className="w-4 h-4" /></button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <Separator />
+        <div className="flex items-center gap-4 flex-wrap">
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.published} onChange={(e) => set("published", e.target.checked)} /> منشور</label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.pinned} onChange={(e) => set("pinned", e.target.checked)} /> مثبّت</label>
+        </div>
+
+        <div className="flex gap-2 pt-2 border-t border-border">
+          <Button className="gap-1" onClick={() => create.mutate()} disabled={create.isPending || !f.title.trim()}>{create.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />} نشر الخبر</Button>
+          <Button variant="ghost" onClick={onDone}>إلغاء</Button>
+        </div>
+      </CardContent>
+    </Card>
   );
 }

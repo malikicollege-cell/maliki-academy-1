@@ -29,7 +29,7 @@ export async function POST(req: NextRequest) {
   const lesson = await db.lesson.create({ data: {
     chapterId: body.chapterId, courseId: body.courseId,
     title: body.title || "درس جديد", order: body.order ?? 99,
-    objectives: "[]", intro: "", content: "", terms: "[]", summary: "",
+    objectives: "[]", intro: "", content: "", terms: "[]", summary: "", links: "[]",
   }});
   return NextResponse.json({ lesson });
 }

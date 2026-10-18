@@ -3,7 +3,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNav, api } from "./nav";
 import { Button } from "@/components/ui/button";
-import { LogOut, ShieldCheck, LayoutDashboard, Home as HomeIcon, Search } from "lucide-react";
+import { LogOut, ShieldCheck, LayoutDashboard, Home as HomeIcon, Search, FileText, Info, Newspaper } from "lucide-react";
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const { go, view } = useNav();
@@ -28,7 +28,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </button>
           <nav className="flex items-center gap-1 sm:gap-2">
             {view !== "home" && <Button variant="ghost" size="sm" onClick={() => go("home")} className="gap-1.5"><HomeIcon className="w-4 h-4" /><span className="hidden sm:inline">الرئيسية</span></Button>}
+            <Button variant="ghost" size="sm" onClick={() => go("about")} className="gap-1.5"><Info className="w-4 h-4" /><span className="hidden sm:inline">من نحن</span></Button>
+            <Button variant="ghost" size="sm" onClick={() => go("news")} className="gap-1.5"><Newspaper className="w-4 h-4" /><span className="hidden sm:inline">الأخبار</span></Button>
             <Button variant="ghost" size="sm" onClick={() => go("verify")} className="gap-1.5"><Search className="w-4 h-4" /><span className="hidden sm:inline">تحقق من شهادة</span></Button>
+            <Button variant="ghost" size="sm" onClick={() => go("articles")} className="gap-1.5"><FileText className="w-4 h-4" /><span className="hidden sm:inline">المقالات</span></Button>
             {student && view !== "dashboard" && view !== "quiz" && view !== "lesson" && <Button variant="ghost" size="sm" onClick={() => go("dashboard")} className="gap-1.5"><LayoutDashboard className="w-4 h-4" /><span className="hidden sm:inline">موادي</span></Button>}
             {student ? (
               <>

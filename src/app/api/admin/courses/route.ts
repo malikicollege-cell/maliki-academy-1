@@ -4,7 +4,7 @@ import { requireAdmin } from "@/lib/auth";
 
 export async function GET() {
   try { await requireAdmin(); } catch { return NextResponse.json({ error: "غير مصرح." }, { status: 401 }); }
-  const courses = await db.course.findMany({ orderBy: { order: "asc" }, include: { _count: { select: { chapters: true, questions: true, certificates: true } } } });
+  const courses = await db.course.findMany({ orderBy: { order: "asc" }, include: { _count: { select: { chapters: true, questions: true, certificates: true } }, category: { select: { id: true, name: true } } } });
   return NextResponse.json({ courses });
 }
 
@@ -20,6 +20,8 @@ export async function POST(req: NextRequest) {
     lessonQuizCount: body.lessonQuizCount ?? 20, lessonQuizTime: body.lessonQuizTime ?? 20,
     compQuizCount: body.compQuizCount ?? 40, compQuizTime: body.compQuizTime ?? 40,
     serialPrefix: body.serialPrefix || "MF",
+    categoryId: body.categoryId || null,
+    level: (body.level === "INTERMEDIATE" || body.level === "ADVANCED") ? body.level : "BEGINNER",
   }});
   return NextResponse.json({ course: c });
 }

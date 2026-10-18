@@ -3,7 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback } from "react";
 
-export type View = "home" | "auth" | "dashboard" | "lesson" | "quiz" | "result" | "admin" | "verify";
+export type View = "home" | "auth" | "dashboard" | "lesson" | "quiz" | "result" | "admin" | "verify" | "articles" | "about" | "news";
 
 export function useNav() {
   const router = useRouter();

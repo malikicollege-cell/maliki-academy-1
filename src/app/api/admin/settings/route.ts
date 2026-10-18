@@ -16,6 +16,7 @@ export async function GET() {
     emailEnabled: s.emailEnabled, emailReady: !diagnoseSmtp(s),
     emailFromName: s.emailFromName, emailFromAddress: s.emailFromAddress,
     smtpHost: s.smtpHost || "", smtpPort: s.smtpPort, smtpUser: s.smtpUser || "", smtpPassSet: !!s.smtpPass,
+    adminEmail: s.adminEmail || "",
   }});
 }
 
@@ -23,7 +24,7 @@ export async function PUT(req: NextRequest) {
   try { await requireAdmin(); } catch { return NextResponse.json({ error: "غير مصرح." }, { status: 401 }); }
   const body = await req.json().catch(() => ({}));
   const data: Record<string, unknown> = {};
-  for (const k of ["academyName","academyTagline","defaultPassThreshold","defaultLessonQuizCount","defaultLessonQuizTime","defaultCompQuizCount","defaultCompQuizTime","requireAllLessons","showAnswersAfter","emailEnabled","emailFromName","emailFromAddress","smtpHost","smtpPort","smtpUser"]) if (k in body) data[k] = body[k];
+  for (const k of ["academyName","academyTagline","defaultPassThreshold","defaultLessonQuizCount","defaultLessonQuizTime","defaultCompQuizCount","defaultCompQuizTime","requireAllLessons","showAnswersAfter","emailEnabled","emailFromName","emailFromAddress","smtpHost","smtpPort","smtpUser","adminEmail"]) if (k in body) data[k] = body[k];
   if (typeof body.smtpPass === "string" && body.smtpPass.trim()) data.smtpPass = body.smtpPass;
   if (Array.isArray(body.gradeScale)) data.gradeScale = JSON.stringify(body.gradeScale);
   if (typeof body.adminPassword === "string" && body.adminPassword.trim()) { const { createHash } = await import("crypto"); data.adminPasswordHash = createHash("sha256").update(body.adminPassword).digest("hex"); }

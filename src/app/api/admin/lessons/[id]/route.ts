@@ -20,6 +20,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   for (const k of ["title", "intro", "content", "summary", "sourceText", "conclusion", "reference"]) if (k in body) data[k] = body[k];
   if (Array.isArray(body.objectives)) data.objectives = JSON.stringify(body.objectives);
   if (Array.isArray(body.terms)) data.terms = JSON.stringify(body.terms);
+  if (Array.isArray(body.links)) data.links = JSON.stringify(body.links);
   const lesson = await db.lesson.update({ where: { id }, data });
   return NextResponse.json({ lesson });
 }

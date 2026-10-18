@@ -9,7 +9,7 @@ export async function PATCH(req: NextRequest) {
   const { courseId, data } = await req.json().catch(() => ({}));
   if (!courseId) return NextResponse.json({ error: "courseId مطلوب." }, { status: 400 });
   const allowed: Record<string, unknown> = {};
-  for (const k of ["title","subtitle","bookTitle","bookAuthor","description","published","passThreshold","lessonQuizCount","lessonQuizTime","compQuizCount","compQuizTime","templatePath","order","serialPrefix"]) {
+  for (const k of ["title","subtitle","bookTitle","bookAuthor","description","published","passThreshold","lessonQuizCount","lessonQuizTime","compQuizCount","compQuizTime","templatePath","order","serialPrefix","categoryId","level"]) {
     if (k in (data || {})) allowed[k] = data[k];
   }
   const c = await db.course.update({ where: { id: courseId }, data: allowed });

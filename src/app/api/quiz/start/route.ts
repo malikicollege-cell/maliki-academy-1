@@ -21,10 +21,64 @@ export async function POST(req: NextRequest) {
   if (!course)
     return NextResponse.json({ error: "المادة غير موجودة." }, { status: 404 });
 
+  // === Level progression lock ===
+  const level = (course.level || "BEGINNER").toUpperCase();
+  if (level !== "BEGINNER" && course.categoryId) {
+    const requiredLevel = level === "ADVANCED" ? "INTERMEDIATE" : "BEGINNER";
+    const prereqs = await db.course.findMany({
+      where: { categoryId: course.categoryId, level: requiredLevel, published: true },
+      select: { id: true },
+    });
+    if (prereqs.length > 0) {
+      const passedAttempt = await db.quizAttempt.findFirst({
+        where: { studentId: student.id, courseId: { in: prereqs.map((p) => p.id) }, examType: "COMPREHENSIVE", passed: true, status: { in: ["GRADED", "FAILED"] } },
+        select: { id: true },
+      });
+      if (!passedAttempt) {
+        const levelLabel = requiredLevel === "BEGINNER" ? "المبتدأ" : "المتوسط";
+        return NextResponse.json({ error: `يجب اجتياز مرحلة ${levelLabel} أولًا قبل دخول هذه المرحلة.` }, { status: 403 });
+      }
+    }
+  }
+
   if (lessonId) {
     const lesson = await db.lesson.findUnique({ where: { id: lessonId } });
     if (!lesson || lesson.courseId !== courseId)
       return NextResponse.json({ error: "الدرس غير موجود." }, { status: 404 });
+  }
+
+  // === Comprehensive exam prerequisites ===
+  if (isComprehensive) {
+    const lessons = await db.lesson.findMany({ where: { courseId }, select: { id: true, links: true } });
+    if (lessons.length === 0) {
+      return NextResponse.json({ error: "لا توجد دروس في هذه المادة بعد." }, { status: 400 });
+    }
+    // 1. All lessons passed
+    const lessonIds = lessons.map((l) => l.id);
+    const passedAttempts = await db.quizAttempt.findMany({
+      where: { studentId: student.id, courseId, examType: "LESSON", lessonId: { in: lessonIds }, passed: true, status: { in: ["GRADED", "FAILED"] } },
+      select: { lessonId: true },
+    });
+    const passedSet = new Set(passedAttempts.map((a) => a.lessonId));
+    const notPassed = lessonIds.filter((id) => !passedSet.has(id));
+    if (notPassed.length > 0) {
+      return NextResponse.json({ error: `يجب اجتياز اختبار جميع الدروس أولًا قبل دخول الامتحان الشامل. لديك ${notPassed.length} درسًا لم تُجزه بعد.` }, { status: 403 });
+    }
+    // 2. Links viewed for lessons that have links
+    const lessonsWithLinks = lessons.filter((l) => {
+      try { const arr = JSON.parse(l.links || "[]"); return Array.isArray(arr) && arr.some((x: any) => x && typeof x.url === "string" && x.url.trim()); } catch { return false; }
+    });
+    if (lessonsWithLinks.length > 0) {
+      const progRecs = await db.lessonProgress.findMany({
+        where: { studentId: student.id, lessonId: { in: lessonsWithLinks.map((l) => l.id) } },
+        select: { lessonId: true, linksViewed: true },
+      });
+      const viewedSet = new Set(progRecs.filter((p) => p.linksViewed).map((p) => p.lessonId));
+      const notViewed = lessonsWithLinks.filter((l) => !viewedSet.has(l.id));
+      if (notViewed.length > 0) {
+        return NextResponse.json({ error: `يجب فتح رابط الفيديو/المرجع في كل درس أولًا. لديك ${notViewed.length} درسًا لم تفتح روابطها بعد.` }, { status: 403 });
+      }
+    }
   }
 
   // Resume existing in-progress attempt
