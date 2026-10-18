@@ -6,7 +6,7 @@ export async function GET() {
   try { await requireAdmin(); } catch { return NextResponse.json({ error: "غير مصرح." }, { status: 401 }); }
   const categories = await db.category.findMany({
     orderBy: { order: "asc" },
-    include: { _count: { select: { courses: true } } },
+    include: { _count: { select: { courses: true, articles: true } } },
   });
   return NextResponse.json({ categories });
 }

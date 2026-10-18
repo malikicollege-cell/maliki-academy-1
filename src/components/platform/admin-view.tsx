@@ -941,6 +941,7 @@ function CategoriesTab() {
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["admin-categories"], queryFn: () => api<{ categories: any[] }>("/api/admin/categories") });
   const [name, setName] = useState("");
+  const [subTab, setSubTab] = useState<"all" | "courses" | "articles">("all");
   const add = useMutation({
     mutationFn: () => api("/api/admin/categories", { method: "POST", body: JSON.stringify({ name }) }),
     onSuccess: () => { toast.success("أُضيفت الفئة."); qc.invalidateQueries({ queryKey: ["admin-categories"] }); setName(""); },
@@ -948,30 +949,65 @@ function CategoriesTab() {
   });
   const del = useMutation({
     mutationFn: (id: string) => api(`/api/admin/categories/${id}`, { method: "DELETE" }),
-    onSuccess: () => { toast.success("حُذفت الفئة."); qc.invalidateQueries({ queryKey: ["admin-categories"] }); qc.invalidateQueries({ queryKey: ["admin-courses"] }); },
+    onSuccess: () => { toast.success("حُذفت الفئة."); qc.invalidateQueries({ queryKey: ["admin-categories"] }); qc.invalidateQueries({ queryKey: ["admin-courses"] }); qc.invalidateQueries({ queryKey: ["admin-articles"] }); },
     onError: (e: Error) => toast.error(e.message),
   });
   if (isLoading) return <Loader2 className="w-6 h-6 animate-spin mx-auto" />;
   const list = data?.categories || [];
+  // Compute totals
+  const totalCourses = list.reduce((s, c) => s + (c._count?.courses ?? 0), 0);
+  const totalArticles = list.reduce((s, c) => s + (c._count?.articles ?? 0), 0);
+
   return (
     <div className="space-y-4">
+      {/* Add new category */}
       <Card className="border-border"><CardContent className="p-4 flex gap-2 flex-wrap">
-        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="اسم الفئة الجديدة" className="flex-1 min-w-[200px]" />
+        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="اسم الفئة الجديدة (مثال: الفقه، العقيدة، أصول الفقه)" className="flex-1 min-w-[200px]" />
         <Button className="gap-1" onClick={() => add.mutate()} disabled={!name.trim() || add.isPending}><Plus className="w-4 h-4" /> إضافة</Button>
       </CardContent></Card>
+
+      {/* Sub-tabs: split between courses and articles */}
+      <div className="flex items-center gap-2 flex-wrap">
+        <button onClick={() => setSubTab("all")} className={`text-sm px-3 py-1.5 rounded-lg border transition-colors ${subTab === "all" ? "bg-primary text-primary-foreground border-primary" : "border-border hover:bg-muted/50"}`}>الكل ({list.length})</button>
+        <button onClick={() => setSubTab("courses")} className={`text-sm px-3 py-1.5 rounded-lg border transition-colors ${subTab === "courses" ? "bg-primary text-primary-foreground border-primary" : "border-border hover:bg-muted/50"}`}>فئات الدورات ({totalCourses})</button>
+        <button onClick={() => setSubTab("articles")} className={`text-sm px-3 py-1.5 rounded-lg border transition-colors ${subTab === "articles" ? "bg-primary text-primary-foreground border-primary" : "border-border hover:bg-muted/50"}`}>فئات المقالات ({totalArticles})</button>
+      </div>
+
       {list.length === 0 ? (
-        <Card className="border-border"><CardContent className="p-6 text-center text-muted-foreground">لا توجد فئات بعد.</CardContent></Card>
+        <Card className="border-border"><CardContent className="p-6 text-center text-muted-foreground">لا توجد فئات بعد. أضف فئة جديدة.</CardContent></Card>
       ) : (
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {list.map((c) => (
-            <Card key={c.id} className="border-border"><CardContent className="p-4 flex items-center justify-between">
-              <div>
-                <div className="font-bold text-primary">{c.name}</div>
-                <div className="text-xs text-muted-foreground">{c._count?.courses ?? 0} مادة</div>
-              </div>
-              <Button size="sm" variant="ghost" className="text-destructive" onClick={() => { if (confirm(`حذف فئة «${c.name}»؟ لن تُحذف المواد المرتبطة بها.`)) del.mutate(c.id); }}><Trash2 className="w-4 h-4" /></Button>
-            </CardContent></Card>
-          ))}
+          {list
+            .filter((c) => {
+              if (subTab === "courses") return (c._count?.courses ?? 0) > 0;
+              if (subTab === "articles") return (c._count?.articles ?? 0) > 0;
+              return true;
+            })
+            .map((c) => {
+              const courseCount = c._count?.courses ?? 0;
+              const articleCount = c._count?.articles ?? 0;
+              return (
+                <Card key={c.id} className="border-border">
+                  <CardContent className="p-4">
+                    <div className="flex items-start justify-between gap-2 mb-3">
+                      <div className="font-bold text-primary text-base">{c.name}</div>
+                      <Button size="sm" variant="ghost" className="text-destructive shrink-0" onClick={() => { if (confirm(`حذف فئة «${c.name}»؟ لن تُحذف المواد والمقالات المرتبطة بها.`)) del.mutate(c.id); }}><Trash2 className="w-4 h-4" /></Button>
+                    </div>
+                    {/* Split stats: courses vs articles */}
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className={`rounded-lg border p-2 text-center ${courseCount > 0 ? "border-primary/30 bg-primary/5" : "border-border bg-muted/30"}`}>
+                        <div className="text-[11px] text-muted-foreground">الدورات</div>
+                        <div className={`text-lg font-bold ${courseCount > 0 ? "text-primary" : "text-muted-foreground/60"}`}>{courseCount}</div>
+                      </div>
+                      <div className={`rounded-lg border p-2 text-center ${articleCount > 0 ? "border-accent/40 bg-accent/10" : "border-border bg-muted/30"}`}>
+                        <div className="text-[11px] text-muted-foreground">المقالات</div>
+                        <div className={`text-lg font-bold ${articleCount > 0 ? "text-accent-foreground" : "text-muted-foreground/60"}`}>{articleCount}</div>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
         </div>
       )}
     </div>
