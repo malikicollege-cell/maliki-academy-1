@@ -1,0 +1,10 @@
+[variables]
+DATABASE_URL="file:/app/db/custom.db"
+NODE_ENV="production"
+
+[build]
+builder = "nixpacks"
+buildCommand = "bun install && bun run db:generate"
+
+[start]
+command = "bun run start"
