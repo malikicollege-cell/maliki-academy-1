@@ -12,18 +12,21 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { FileText, Loader2, Plus, CheckCircle2, XCircle } from "lucide-react";
+import { FileText, Loader2, Plus, CheckCircle2, ScrollText, AlertCircle } from "lucide-react";
 import ReactMarkdown from "react-markdown";
+
+const MIN_ARTICLE_LENGTH = 2000;
 
 export function ArticlesView() {
   const { go } = useNav();
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({
     queryKey: ["articles"],
-    queryFn: () => api<{ accepted: any[]; myArticles: any[]; categories: any[]; loggedIn: boolean }>("/api/articles"),
+    queryFn: () => api<{ accepted: any[]; myArticles: any[]; categories: any[]; loggedIn: boolean; articleGuidelines: string }>("/api/articles"),
   });
 
   const [showForm, setShowForm] = useState(false);
+  const [showGuidelines, setShowGuidelines] = useState(false);
   const [activeCat, setActiveCat] = useState<string>("all");
 
   if (isLoading) return <div className="container mx-auto px-4 py-20 flex justify-center"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>;
@@ -32,6 +35,7 @@ export function ArticlesView() {
   const myArticles = data?.myArticles || [];
   const categories = data?.categories || [];
   const loggedIn = data?.loggedIn;
+  const guidelines = data?.articleGuidelines || "";
 
   const filteredAccepted = activeCat === "all" ? accepted : accepted.filter((a) => a.categoryId === activeCat);
 
@@ -46,12 +50,42 @@ export function ArticlesView() {
           <div className="grid place-items-center w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-accent/20 border border-accent/40 shrink-0">
             <FileText className="w-7 h-7 sm:w-8 sm:h-8 text-accent" />
           </div>
-          <div>
+          <div className="flex-1">
             <h1 className="text-2xl sm:text-3xl font-bold" style={{ fontFamily: "var(--font-amiri), serif" }}>المقالات</h1>
             <p className="text-xs sm:text-sm text-primary-foreground/70 mt-1">مقالات طلاب الأكاديمية</p>
           </div>
+          {/* Guidelines button */}
+          {guidelines && (
+            <Button variant="outline" size="sm" onClick={() => setShowGuidelines(!showGuidelines)} className="bg-transparent border-primary-foreground/40 text-primary-foreground hover:bg-primary-foreground/10 gap-1.5 shrink-0">
+              <ScrollText className="w-4 h-4" />
+              <span className="hidden sm:inline">ضوابط ومعايير النشر</span>
+              <span className="sm:hidden">الضوابط</span>
+            </Button>
+          )}
         </CardContent>
       </Card>
+
+      {/* Guidelines expandable panel */}
+      {showGuidelines && guidelines && (
+        <Card className="border-accent/40 bg-accent/5 mb-6">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base text-primary flex items-center gap-2" style={{ fontFamily: "var(--font-amiri), serif" }}>
+              <ScrollText className="w-5 h-5 text-accent" /> ضوابط ومعايير نشر المقالات
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="prose prose-sm max-w-none text-foreground leading-relaxed
+              [&_h2]:text-primary [&_h2]:font-bold [&_h2]:text-base [&_h2]:mt-4 [&_h2]:mb-2
+              [&_ol]:list-decimal [&_ol]:pr-6 [&_ol]:mb-3
+              [&_ul]:list-disc [&_ul]:pr-6 [&_ul]:mb-3
+              [&_li]:mb-1
+              [&_p]:mb-3
+              [&_strong]:text-primary" dir="rtl">
+              <ReactMarkdown>{guidelines}</ReactMarkdown>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <Tabs defaultValue="browse">
         <TabsList className="flex-wrap h-auto gap-1 mb-4">
@@ -132,8 +166,14 @@ export function ArticlesView() {
 function ArticleForm({ categories, onDone }: { categories: any[]; onDone: () => void }) {
   const [form, setForm] = useState({ title: "", authorName: "", email: "", country: "", content: "", sources: "", categoryId: "" });
   const set = (k: string, v: any) => setForm((p) => ({ ...p, [k]: v }));
+  const contentLength = form.content.length;
+  const meetsMinLength = contentLength >= MIN_ARTICLE_LENGTH;
+
   const m = useMutation({
-    mutationFn: () => api("/api/articles", { method: "POST", body: JSON.stringify(form) }),
+    mutationFn: () => {
+      if (!meetsMinLength) throw new Error(`الحد الأدنى لطول المقال ${MIN_ARTICLE_LENGTH.toLocaleString("ar-EG")} حرف. لديك ${contentLength.toLocaleString("ar-EG")} حرف فقط.`);
+      return api("/api/articles", { method: "POST", body: JSON.stringify(form) });
+    },
     onSuccess: () => { toast.success("تم تقديم المقال للمراجعة."); onDone(); },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -157,9 +197,27 @@ function ArticleForm({ categories, onDone }: { categories: any[]; onDone: () => 
           <div className="space-y-1.5"><Label className="text-xs text-muted-foreground">البريد *</Label><Input type="email" value={form.email} onChange={(e) => set("email", e.target.value)} dir="ltr" /></div>
           <div className="space-y-1.5"><Label className="text-xs text-muted-foreground">البلد</Label><Input value={form.country} onChange={(e) => set("country", e.target.value)} /></div>
         </div>
-        <div className="space-y-1.5"><Label className="text-xs text-muted-foreground">نص المقال (Markdown) *</Label><Textarea rows={10} value={form.content} onChange={(e) => set("content", e.target.value)} className="font-mono text-xs" dir="rtl" /></div>
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <Label className="text-xs text-muted-foreground">نص المقال (Markdown) * — الحد الأدنى {MIN_ARTICLE_LENGTH.toLocaleString("ar-EG")} حرف</Label>
+            <span className={`text-xs font-semibold ${meetsMinLength ? "text-primary" : "text-destructive"}`}>
+              {contentLength.toLocaleString("ar-EG")} / {MIN_ARTICLE_LENGTH.toLocaleString("ar-EG")} حرف
+            </span>
+          </div>
+          <Textarea rows={12} value={form.content} onChange={(e) => set("content", e.target.value)} className="font-mono text-xs" dir="rtl" />
+          {!meetsMinLength && contentLength > 0 && (
+            <div className="flex items-center gap-1.5 text-xs text-destructive">
+              <AlertCircle className="w-3.5 h-3.5" />
+              <span>يتبقى {(MIN_ARTICLE_LENGTH - contentLength).toLocaleString("ar-EG")} حرف للحد الأدنى</span>
+            </div>
+          )}
+          {/* Progress bar */}
+          <div className="h-1.5 bg-muted rounded-full overflow-hidden">
+            <div className={`h-full rounded-full transition-all duration-300 ${meetsMinLength ? "bg-primary" : "bg-accent"}`} style={{ width: `${Math.min(100, (contentLength / MIN_ARTICLE_LENGTH) * 100)}%` }} />
+          </div>
+        </div>
         <div className="space-y-1.5"><Label className="text-xs text-muted-foreground">المصادر (Markdown)</Label><Textarea rows={3} value={form.sources} onChange={(e) => set("sources", e.target.value)} className="font-mono text-xs" dir="rtl" /></div>
-        <Button className="gap-1" onClick={() => m.mutate()} disabled={m.isPending || !form.title || !form.authorName || !form.email || !form.content}>
+        <Button className="gap-1" onClick={() => m.mutate()} disabled={m.isPending || !form.title || !form.authorName || !form.email || !form.content || !meetsMinLength}>
           {m.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />} تقديم المقال
         </Button>
       </CardContent>

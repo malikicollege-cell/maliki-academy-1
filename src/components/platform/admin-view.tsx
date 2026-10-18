@@ -13,7 +13,7 @@ import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { ShieldCheck, Users, Award, Settings as SettingsIcon, Loader2, Download, RefreshCw, Send, CheckCircle2, BookOpen, Sparkles, Mail, XCircle, ListChecks, Wand2, Plus, Pencil, Trash2, Info, Newspaper, Upload, Pin, Calendar } from "lucide-react";
+import { ShieldCheck, Users, Award, Settings as SettingsIcon, Loader2, Download, RefreshCw, Send, CheckCircle2, BookOpen, Sparkles, Mail, XCircle, ListChecks, Wand2, Plus, Pencil, Trash2, Info, Newspaper, Upload, Pin, Calendar, ScrollText } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 
 export function AdminView() {
@@ -1066,8 +1066,11 @@ function ArticlesTab() {
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["admin-articles"], queryFn: () => api<{ articles: any[] }>("/api/admin/articles") });
   const { data: catsData } = useQuery({ queryKey: ["admin-categories"], queryFn: () => api<{ categories: any[] }>("/api/admin/categories") });
+  const { data: settingsData } = useQuery({ queryKey: ["admin-settings"], queryFn: () => api<{ settings: any }>("/api/admin/settings") });
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [reason, setReason] = useState("");
+  const [showGuidelinesEditor, setShowGuidelinesEditor] = useState(false);
+  const [guidelinesText, setGuidelinesText] = useState("");
   const review = useMutation({
     mutationFn: (v: { articleId: string; status: string; rejectReason?: string }) => api("/api/admin/articles", { method: "PATCH", body: JSON.stringify(v) }),
     onSuccess: () => { toast.success("تم تحديث حالة المقال."); qc.invalidateQueries({ queryKey: ["admin-articles"] }); setRejecting(null); setReason(""); },
@@ -1075,19 +1078,54 @@ function ArticlesTab() {
   });
   const setCat = useMutation({
     mutationFn: (v: { articleId: string; categoryId: string | null }) => api("/api/admin/articles", { method: "PATCH", body: JSON.stringify({ ...v, status: "PENDING" }) }).then(async () => {
-      // Re-mark current status so changing category doesn't accidentally accept
       const cur = (data?.articles || []).find((x) => x.id === v.articleId);
       if (cur && cur.status !== "PENDING") await api("/api/admin/articles", { method: "PATCH", body: JSON.stringify({ articleId: v.articleId, status: cur.status }) });
     }),
     onSuccess: () => { toast.success("تم تحديث فئة المقال."); qc.invalidateQueries({ queryKey: ["admin-articles"] }); },
     onError: (e: Error) => toast.error(e.message),
   });
+  const saveGuidelines = useMutation({
+    mutationFn: () => api("/api/admin/settings", { method: "PUT", body: JSON.stringify({ articleGuidelines: guidelinesText }) }),
+    onSuccess: () => { toast.success("تم حفظ ضوابط النشر."); qc.invalidateQueries({ queryKey: ["admin-settings"] }); qc.invalidateQueries({ queryKey: ["articles"] }); setShowGuidelinesEditor(false); },
+    onError: (e: Error) => toast.error(e.message),
+  });
   if (isLoading) return <Loader2 className="w-6 h-6 animate-spin mx-auto" />;
   const list = data?.articles || [];
-  // Only show ARTICLES-kind categories in the articles tab
   const categories = (catsData?.categories || []).filter((c) => c.kind === "ARTICLES");
+  const currentGuidelines = settingsData?.settings?.articleGuidelines || "";
+
+  const openGuidelinesEditor = () => {
+    setGuidelinesText(currentGuidelines);
+    setShowGuidelinesEditor(true);
+  };
+
   return (
     <div className="space-y-3">
+      {/* Guidelines editor button */}
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <h3 className="font-bold text-primary flex items-center gap-2"><BookOpen className="w-5 h-5 text-accent" /> المقالات</h3>
+        <Button size="sm" variant="outline" className="gap-1.5" onClick={() => showGuidelinesEditor ? setShowGuidelinesEditor(false) : openGuidelinesEditor()}>
+          <ScrollText className="w-4 h-4" /> {showGuidelinesEditor ? "إخفاء المحرر" : "ضوابط ومعايير النشر"}
+        </Button>
+      </div>
+
+      {/* Guidelines editor */}
+      {showGuidelinesEditor && (
+        <Card className="border-accent/40 bg-accent/5">
+          <CardHeader className="pb-2"><CardTitle className="text-base text-primary">تعديل ضوابط ومعايير نشر المقالات</CardTitle></CardHeader>
+          <CardContent className="space-y-3">
+            <p className="text-xs text-muted-foreground">يُظهر هذا النص للطلاب في صفحة المقالات عند الضغط على زر «ضوابط ومعايير النشر». يدعم Markdown.</p>
+            <Textarea rows={16} value={guidelinesText} onChange={(e) => setGuidelinesText(e.target.value)} className="font-mono text-xs" dir="rtl" placeholder="اكتب الضوابط والمعايير هنا..." />
+            <div className="flex gap-2">
+              <Button size="sm" className="gap-1" onClick={() => saveGuidelines.mutate()} disabled={saveGuidelines.isPending}>
+                {saveGuidelines.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />} حفظ الضوابط
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setShowGuidelinesEditor(false)}>إلغاء</Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {list.length === 0 ? (
         <Card className="border-border"><CardContent className="p-6 text-center text-muted-foreground">لا توجد مقالات مُقدَّمة.</CardContent></Card>
       ) : list.map((a) => (

@@ -259,6 +259,7 @@ model Settings {
   showAnswersAfter   Boolean @default(true)
   adminPasswordHash  String  @default("")
   adminEmail         String?
+  articleGuidelines  String   @default("") // Markdown — ضوابط ومعايير نشر المقالات
   emailFromName      String  @default("أكاديمية الفقه المالكي")
   emailFromAddress   String  @default("no-reply@maliki-academy.edu")
   emailEnabled       Boolean @default(false)
