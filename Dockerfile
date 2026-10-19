@@ -37,6 +37,7 @@ EXPOSE 3000
 # Set default environment
 ENV DATABASE_URL="file:/app/db/custom.db"
 ENV NODE_ENV="production"
+ENV APP_ROOT="/app"
 ENV PORT=3000
 
 # Start the production server

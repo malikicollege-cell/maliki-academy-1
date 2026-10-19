@@ -2,8 +2,9 @@ import { spawn } from "child_process";
 import path from "path";
 import fs from "fs/promises";
 
-const SCRIPT = path.join(/* turbopackIgnore: true */ process.cwd(), "scripts", "gen-certificate.mjs");
-const CERT_DIR = path.join(/* turbopackIgnore: true */ process.cwd(), "certificates");
+const APP_ROOT = process.env.APP_ROOT || "/app";
+const SCRIPT = path.join(APP_ROOT, "scripts", "gen-certificate.mjs");
+const CERT_DIR = path.join(APP_ROOT, "certificates");
 
 export type CertInput = {
   fullName: string;
@@ -23,7 +24,7 @@ export async function generateCertificatePdf(
   // Resolve template path: if relative, treat as under /public
   let absTemplate = input.templatePath;
   if (!path.isAbsolute(absTemplate)) {
-    absTemplate = path.join(process.cwd(), "public", absTemplate);
+    absTemplate = path.join(APP_ROOT, "public", absTemplate);
   }
   const args = JSON.stringify({
     ...input,
