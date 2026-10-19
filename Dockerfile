@@ -7,7 +7,7 @@ RUN apt-get update && apt-get install -y \
     libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libpango-1.0-0 \
     libcairo2 libasound2 libatspi2.0-0 libxshmfence1 \
     poppler-utils \
-    fonts-cairo fonts-amiri \
+    fonts-hosny-amiri \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy package files
