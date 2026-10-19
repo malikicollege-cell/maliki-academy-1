@@ -178,7 +178,7 @@ export async function generateResultReportPdf(opts: {
   outPath: string;
 }): Promise<void> {
   const { spawn } = await import("child_process");
-  const script = (await import("path")).join(process.cwd(), "scripts", "gen-report.mjs");
+  const script = (await import("path")).join(/* turbopackIgnore: true */ process.cwd(), "scripts", "gen-report.mjs");
   await fs.mkdir((await import("path")).dirname(opts.outPath), { recursive: true });
   await new Promise<void>((resolve, reject) => {
     const child = spawn("node", [script, JSON.stringify(opts)], {

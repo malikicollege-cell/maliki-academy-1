@@ -2,8 +2,8 @@ import { spawn } from "child_process";
 import path from "path";
 import fs from "fs/promises";
 
-const SCRIPT = path.join(process.cwd(), "scripts", "gen-certificate.mjs");
-const CERT_DIR = path.join(process.cwd(), "certificates");
+const SCRIPT = path.join(/* turbopackIgnore: true */ process.cwd(), "scripts", "gen-certificate.mjs");
+const CERT_DIR = path.join(/* turbopackIgnore: true */ process.cwd(), "certificates");
 
 export type CertInput = {
   fullName: string;
